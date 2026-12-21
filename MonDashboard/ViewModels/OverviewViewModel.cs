@@ -19,6 +19,8 @@ public partial class OverviewViewModel : ObservableObject
     private readonly IAlertService _alertService;
     private readonly IHardwareService _hardwareService;
     private readonly INetworkService _networkService;
+    private readonly ISettingsService _settingsService;
+    private readonly IThemeService _themeService;
 
     private readonly ObservableCollection<double> _downloadValues = new();
     private readonly ObservableCollection<double> _uploadValues = new();
@@ -90,6 +92,64 @@ public partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private int _generatedTestAlertsCount;
 
+    // --- Personnalisation de l'Accueil (Étape 10) ---
+    [ObservableProperty]
+    private bool _compactMode;
+
+    [ObservableProperty]
+    private bool _showCpuCard = true;
+
+    [ObservableProperty]
+    private bool _showRamCard = true;
+
+    [ObservableProperty]
+    private bool _showGpuCard = true;
+
+    [ObservableProperty]
+    private bool _showNetworkCard = true;
+
+    [ObservableProperty]
+    private bool _showLatencyCard = true;
+
+    [ObservableProperty]
+    private bool _showStorageCard = true;
+
+    public bool ShowHardwareRow => ShowCpuCard || ShowRamCard || ShowGpuCard;
+
+    public int HardwareRowColumns => Math.Max(1, (ShowCpuCard ? 1 : 0) + (ShowRamCard ? 1 : 0) + (ShowGpuCard ? 1 : 0));
+
+    public bool ShowNetworkRow => ShowNetworkCard || ShowLatencyCard;
+
+    public GridLength NetworkColumnWidth => ShowNetworkCard
+        ? new GridLength(1.65, GridUnitType.Star)
+        : new GridLength(0);
+
+    public GridLength NetworkGapWidth => ShowNetworkCard && ShowLatencyCard
+        ? new GridLength(CompactMode ? 8 : 12)
+        : new GridLength(0);
+
+    public GridLength LatencyColumnWidth => ShowLatencyCard
+        ? new GridLength(1, GridUnitType.Star)
+        : new GridLength(0);
+
+    public Thickness HeaderMargin => CompactMode ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 0, 20);
+
+    public Thickness SectionMargin => CompactMode ? new Thickness(0, 0, 0, 10) : new Thickness(0, 0, 0, 16);
+
+    public Thickness CardPadding => CompactMode ? new Thickness(12) : new Thickness(18);
+
+    public Thickness CardSideMargin => CompactMode ? new Thickness(3, 0, 3, 0) : new Thickness(4, 0, 4, 0);
+
+    public Thickness DiskItemPadding => CompactMode ? new Thickness(10) : new Thickness(14);
+
+    public Thickness DiskItemMargin => CompactMode ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 0, 10);
+
+    public double MetricValueFontSize => CompactMode ? 22 : 28;
+
+    public double NetworkChartHeight => CompactMode ? 150 : 195;
+
+    public double PingChartHeight => CompactMode ? 115 : 150;
+
     public ObservableCollection<DiskInfo> Disks { get; } = new();
 
     public ISeries[] NetworkSeries { get; }
@@ -109,11 +169,15 @@ public partial class OverviewViewModel : ObservableObject
     public OverviewViewModel(
         IAlertService alertService,
         IHardwareService hardwareService,
-        INetworkService networkService)
+        INetworkService networkService,
+        ISettingsService settingsService,
+        IThemeService themeService)
     {
         _alertService = alertService;
         _hardwareService = hardwareService;
         _networkService = networkService;
+        _settingsService = settingsService;
+        _themeService = themeService;
 
         for (var i = 0; i < BandwidthHistoryLength; i++)
         {
@@ -198,9 +262,44 @@ public partial class OverviewViewModel : ObservableObject
 
         _hardwareService.MetricsUpdated += OnHardwareMetricsUpdated;
         _networkService.MetricsUpdated += OnNetworkMetricsUpdated;
+        _settingsService.SettingsChanged += (_, settings) => RunOnUiThread(() => ApplyAppearance(settings.Appearance));
+        _themeService.AppearanceChanged += (_, appearance) => RunOnUiThread(() => ApplyAppearance(appearance));
 
+        ApplyAppearance(_settingsService.CurrentSettings.Appearance);
         ApplyHardwareMetrics(_hardwareService.LatestMetrics);
         ApplyNetworkMetrics(_networkService.LatestMetrics, appendChartPoints: false);
+    }
+
+    private void ApplyAppearance(AppearanceSettings? appearance)
+    {
+        if (appearance is null)
+        {
+            return;
+        }
+
+        CompactMode = appearance.CompactMode;
+        ShowCpuCard = appearance.ShowCpuCard;
+        ShowRamCard = appearance.ShowRamCard;
+        ShowGpuCard = appearance.ShowGpuCard;
+        ShowNetworkCard = appearance.ShowNetworkCard;
+        ShowLatencyCard = appearance.ShowLatencyCard;
+        ShowStorageCard = appearance.ShowStorageCard;
+
+        OnPropertyChanged(nameof(ShowHardwareRow));
+        OnPropertyChanged(nameof(HardwareRowColumns));
+        OnPropertyChanged(nameof(ShowNetworkRow));
+        OnPropertyChanged(nameof(NetworkColumnWidth));
+        OnPropertyChanged(nameof(NetworkGapWidth));
+        OnPropertyChanged(nameof(LatencyColumnWidth));
+        OnPropertyChanged(nameof(HeaderMargin));
+        OnPropertyChanged(nameof(SectionMargin));
+        OnPropertyChanged(nameof(CardPadding));
+        OnPropertyChanged(nameof(CardSideMargin));
+        OnPropertyChanged(nameof(DiskItemPadding));
+        OnPropertyChanged(nameof(DiskItemMargin));
+        OnPropertyChanged(nameof(MetricValueFontSize));
+        OnPropertyChanged(nameof(NetworkChartHeight));
+        OnPropertyChanged(nameof(PingChartHeight));
     }
 
     private void OnHardwareMetricsUpdated(object? sender, HardwareMetrics metrics)

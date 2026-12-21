@@ -65,12 +65,21 @@ public partial class MainWindow : FluentWindow
         RootNavigation.Navigate(typeof(SettingsPage));
     }
 
+    private Type ResolveStartupPageType() =>
+        _settingsService.CurrentSettings.Appearance.StartupPage switch
+        {
+            "Apps" => typeof(AppsPage),
+            "MediaServer" => typeof(MediaServerPage),
+            "Routines" => typeof(RoutinesPage),
+            _ => typeof(OverviewPage)
+        };
+
     private void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
         if (!_hasNavigatedInitially)
         {
             _hasNavigatedInitially = true;
-            RootNavigation.Navigate(typeof(OverviewPage));
+            RootNavigation.Navigate(ResolveStartupPageType());
         }
     }
 
@@ -131,7 +140,7 @@ public partial class MainWindow : FluentWindow
         if (!_hasNavigatedInitially)
         {
             _hasNavigatedInitially = true;
-            RootNavigation.Navigate(typeof(OverviewPage));
+            RootNavigation.Navigate(ResolveStartupPageType());
         }
 
         _viewModel.LogTrayRestored();

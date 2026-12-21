@@ -3,11 +3,13 @@ import {
   Activity,
   ArrowDownToLine,
   BellPlus,
+  Check,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
   FolderOpen,
   Loader2,
+  Palette,
   Plug,
   RefreshCw,
   RotateCcw,
@@ -18,11 +20,17 @@ import {
   Wrench,
 } from 'lucide-react';
 import {
+  ACCENT_COLOR_PALETTE,
   AlertLevel,
+  AppearanceSettings,
+  BackdropType,
   DEFAULT_SETTINGS,
   DashboardSettings,
+  StartupPageKey,
+  ThemeMode,
   buildSchtasksCommand,
   formatDpapiPreview,
+  normalizeAppearanceSettings,
   simulateMediaConnectionTest,
   validateSettings,
 } from '../utils/alertStore';
@@ -37,6 +45,7 @@ import {
 interface SettingsPageViewProps {
   settings: DashboardSettings;
   onSaveSettings: (next: DashboardSettings) => void;
+  onLiveAppearanceChange: (next: AppearanceSettings) => void;
   onGenerateTestAlert: () => void;
   onAddAlert: (level: AlertLevel, message: string, source: string) => void;
 }
@@ -50,11 +59,13 @@ interface SnackbarNotice {
 export function SettingsPageView({
   settings,
   onSaveSettings,
+  onLiveAppearanceChange,
   onGenerateTestAlert,
   onAddAlert,
 }: SettingsPageViewProps) {
   const [draft, setDraft] = useState<DashboardSettings>(settings);
   const [openSections, setOpenSections] = useState({
+    appearance: true,
     general: true,
     monitoring: true,
     media: true,
@@ -97,6 +108,18 @@ export function SettingsPageView({
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const updateAppearance = (patch: Partial<AppearanceSettings>) => {
+    const merged: AppearanceSettings = {
+      ...draft.appearance,
+      ...patch,
+    };
+    setDraft((prev) => ({
+      ...prev,
+      appearance: merged,
+    }));
+    onLiveAppearanceChange(normalizeAppearanceSettings(merged));
+  };
+
   const handleTestConnection = () => {
     setConnectionTest({
       status: 'testing',
@@ -130,6 +153,7 @@ export function SettingsPageView({
 
   const handleResetDefaults = () => {
     setDraft(DEFAULT_SETTINGS);
+    onLiveAppearanceChange(DEFAULT_SETTINGS.appearance);
     onSaveSettings(DEFAULT_SETTINGS);
     setValidationText('Toutes les valeurs par défaut ont été restaurées et sauvegardées.');
     onAddAlert('Info', 'Paramètres réinitialisés aux valeurs par défaut.', 'Paramètres');
@@ -227,6 +251,7 @@ export function SettingsPageView({
 
     const cleaned: DashboardSettings = {
       ...draft,
+      appearance: normalizeAppearanceSettings(draft.appearance),
       pingTargetHost: draft.pingTargetHost.trim(),
       mediaServerIp: draft.mediaServerIp.trim(),
       mediaServerMac: draft.mediaServerMac.trim().toUpperCase(),
@@ -238,6 +263,7 @@ export function SettingsPageView({
     };
 
     setDraft(cleaned);
+    onLiveAppearanceChange(cleaned.appearance);
     onSaveSettings(cleaned);
 
     const hhmmss = new Date().toTimeString().slice(0, 8);
@@ -264,6 +290,21 @@ export function SettingsPageView({
 
   const dpapiJsonPreview = JSON.stringify(
     {
+      Appearance: {
+        CustomAppTitle: draft.appearance.customAppTitle,
+        ThemeMode: draft.appearance.themeMode,
+        BackdropType: draft.appearance.backdropType,
+        UseSystemAccentColor: draft.appearance.useSystemAccentColor,
+        AccentColorHex: draft.appearance.accentColorHex,
+        StartupPage: draft.appearance.startupPage,
+        CompactMode: draft.appearance.compactMode,
+        ShowCpuCard: draft.appearance.showCpuCard,
+        ShowRamCard: draft.appearance.showRamCard,
+        ShowGpuCard: draft.appearance.showGpuCard,
+        ShowNetworkCard: draft.appearance.showNetworkCard,
+        ShowLatencyCard: draft.appearance.showLatencyCard,
+        ShowStorageCard: draft.appearance.showStorageCard,
+      },
       StartWithWindows: draft.startWithWindows,
       StartMinimizedToTray: draft.startMinimizedToTray,
       MinimizeToTrayOnClose: draft.minimizeToTrayOnClose,
@@ -296,9 +337,234 @@ export function SettingsPageView({
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-white">Paramètres</h1>
         <p className="text-sm text-slate-400">
-          Configuration centralisée (JSON + DPAPI), démarrage Windows administrateur, seuils d&apos;alerte et Serveur Média PC 2.
+          Personnalisation visuelle en temps réel, configuration centralisée (JSON + DPAPI), démarrage Windows et Serveur Média.
         </p>
       </header>
+
+      {/* Section 0 : Personnalisation & Apparence */}
+      <section
+        data-testid="settings-appearance-section"
+        className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]"
+      >
+        <button
+          type="button"
+          onClick={() => toggleSection('appearance')}
+          aria-expanded={openSections.appearance}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Palette className="accent-icon h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white">Personnalisation &amp; Apparence</h2>
+              <p className="text-xs text-slate-400">
+                Thème, effet de fond Windows 11, couleur d&apos;accentuation, titre personnalisé et affichage des cartes (aperçu immédiat).
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              openSections.appearance ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {openSections.appearance ? (
+          <div className="space-y-4 border-t border-white/[0.06] px-5 py-4">
+            {/* Titre personnalisé */}
+            <div>
+              <label
+                htmlFor="appearance-custom-title"
+                className="block text-xs font-medium text-slate-300"
+              >
+                Nom personnalisé du dashboard (barre de titre)
+              </label>
+              <input
+                id="appearance-custom-title"
+                type="text"
+                value={draft.appearance.customAppTitle}
+                onChange={(e) => updateAppearance({ customAppTitle: e.target.value })}
+                placeholder="MonDashboard"
+                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+              />
+            </div>
+
+            {/* 3 listes déroulantes : Thème, Effet de fond, Page au démarrage */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="appearance-theme-mode"
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  Thème de l&apos;interface
+                </label>
+                <select
+                  id="appearance-theme-mode"
+                  value={draft.appearance.themeMode}
+                  onChange={(e) => updateAppearance({ themeMode: e.target.value as ThemeMode })}
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-[#181B22] px-3 py-2 text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+                >
+                  <option value="Dark">Sombre</option>
+                  <option value="Light">Clair</option>
+                  <option value="System">Système</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="appearance-backdrop-type"
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  Effet de fond (Backdrop)
+                </label>
+                <select
+                  id="appearance-backdrop-type"
+                  value={draft.appearance.backdropType}
+                  onChange={(e) =>
+                    updateAppearance({ backdropType: e.target.value as BackdropType })
+                  }
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-[#181B22] px-3 py-2 text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+                >
+                  <option value="Mica">Mica</option>
+                  <option value="Acrylic">Acrylic</option>
+                  <option value="None">Uni</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="appearance-startup-page"
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  Page au démarrage
+                </label>
+                <select
+                  id="appearance-startup-page"
+                  value={draft.appearance.startupPage}
+                  onChange={(e) =>
+                    updateAppearance({ startupPage: e.target.value as StartupPageKey })
+                  }
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-[#181B22] px-3 py-2 text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+                >
+                  <option value="Overview">Accueil</option>
+                  <option value="Apps">Logiciels &amp; Jeux</option>
+                  <option value="MediaServer">Serveur Média</option>
+                  <option value="Routines">Routines</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Couleur d'accentuation : Toggle Windows + 8 pastilles */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex-1 min-w-[220px]">
+                  <ToggleRow
+                    id="opt-system-accent"
+                    label="Utiliser la couleur Windows"
+                    checked={draft.appearance.useSystemAccentColor}
+                    onChange={(checked) => updateAppearance({ useSystemAccentColor: checked })}
+                  />
+                </div>
+                <span className="font-mono text-xs text-slate-400">
+                  {draft.appearance.useSystemAccentColor
+                    ? 'Accent système Windows'
+                    : draft.appearance.accentColorHex}
+                </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Palette de couleurs d'accentuation"
+                className="flex flex-wrap items-center gap-2.5"
+              >
+                {ACCENT_COLOR_PALETTE.map((swatch) => {
+                  const isSelected =
+                    !draft.appearance.useSystemAccentColor &&
+                    draft.appearance.accentColorHex.toUpperCase() === swatch.hex.toUpperCase();
+                  return (
+                    <button
+                      key={swatch.hex}
+                      type="button"
+                      title={`${swatch.name} (${swatch.hex})`}
+                      aria-label={`Couleur d'accentuation ${swatch.name}`}
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        updateAppearance({
+                          useSystemAccentColor: false,
+                          accentColorHex: swatch.hex,
+                        })
+                      }
+                      className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#60CDFF] ${
+                        isSelected
+                          ? 'border-white ring-2 ring-white/40 scale-105'
+                          : 'border-white/20'
+                      }`}
+                      style={{ backgroundColor: swatch.hex }}
+                    >
+                      {isSelected ? (
+                        <Check className="h-4 w-4 text-white drop-shadow" aria-hidden="true" />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Mode compact */}
+            <ToggleRow
+              id="opt-compact-mode"
+              label="Mode compact (marges, paddings et graphiques réduits sur l'Accueil)"
+              checked={draft.appearance.compactMode}
+              onChange={(checked) => updateAppearance({ compactMode: checked })}
+            />
+
+            {/* Visibilité des 6 blocs de l'Accueil */}
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-slate-300">
+                Blocs affichés sur la page Accueil
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <ToggleRow
+                  id="opt-show-cpu"
+                  label="Carte CPU"
+                  checked={draft.appearance.showCpuCard}
+                  onChange={(checked) => updateAppearance({ showCpuCard: checked })}
+                />
+                <ToggleRow
+                  id="opt-show-ram"
+                  label="Carte RAM"
+                  checked={draft.appearance.showRamCard}
+                  onChange={(checked) => updateAppearance({ showRamCard: checked })}
+                />
+                <ToggleRow
+                  id="opt-show-gpu"
+                  label="Carte GPU"
+                  checked={draft.appearance.showGpuCard}
+                  onChange={(checked) => updateAppearance({ showGpuCard: checked })}
+                />
+                <ToggleRow
+                  id="opt-show-network"
+                  label="Débit réseau"
+                  checked={draft.appearance.showNetworkCard}
+                  onChange={(checked) => updateAppearance({ showNetworkCard: checked })}
+                />
+                <ToggleRow
+                  id="opt-show-latency"
+                  label="Latence"
+                  checked={draft.appearance.showLatencyCard}
+                  onChange={(checked) => updateAppearance({ showLatencyCard: checked })}
+                />
+                <ToggleRow
+                  id="opt-show-storage"
+                  label="Stockage SMART"
+                  checked={draft.appearance.showStorageCard}
+                  onChange={(checked) => updateAppearance({ showStorageCard: checked })}
+                />
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </section>
 
       {/* Section 1 : Général & Démarrage */}
       <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
@@ -875,7 +1141,7 @@ export function SettingsPageView({
         </p>
         <button
           type="submit"
-          className="inline-flex items-center justify-center gap-2 self-start rounded-lg bg-[#0078D4] px-5 py-2.5 text-sm font-medium text-white whitespace-nowrap transition-colors hover:bg-[#1084DD] sm:self-auto focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+          className="accent-btn inline-flex items-center justify-center gap-2 self-start rounded-lg px-5 py-2.5 text-sm font-medium text-white whitespace-nowrap transition-all sm:self-auto focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
         >
           <Save className="h-4 w-4" aria-hidden="true" />
           Enregistrer les paramètres
@@ -936,7 +1202,7 @@ function ToggleRow({ id, label, checked, onChange }: ToggleRowProps) {
         aria-checked={checked}
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 shrink-0 rounded accent-[#0078D4]"
+        className="h-4 w-4 shrink-0 rounded"
       />
     </label>
   );

@@ -10,6 +10,8 @@ namespace MonDashboard.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     private readonly IAlertService _alertService;
+    private readonly ISettingsService _settingsService;
+    private readonly IThemeService _themeService;
 
     [ObservableProperty]
     private string _applicationTitle = "MonDashboard";
@@ -31,11 +33,29 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<AlertItem> FilteredAlerts { get; } = new();
 
-    public MainViewModel(IAlertService alertService)
+    public MainViewModel(
+        IAlertService alertService,
+        ISettingsService settingsService,
+        IThemeService themeService)
     {
         _alertService = alertService;
+        _settingsService = settingsService;
+        _themeService = themeService;
+
+        ApplyAppearance(_settingsService.CurrentSettings.Appearance);
+
         _alertService.Alerts.CollectionChanged += OnAlertsCollectionChanged;
+        _settingsService.SettingsChanged += (_, settings) => ApplyAppearance(settings.Appearance);
+        _themeService.AppearanceChanged += (_, appearance) => ApplyAppearance(appearance);
         RefreshFilteredAlerts();
+    }
+
+    private void ApplyAppearance(AppearanceSettings? appearance)
+    {
+        var title = string.IsNullOrWhiteSpace(appearance?.CustomAppTitle)
+            ? "MonDashboard"
+            : appearance.CustomAppTitle.Trim();
+        ApplicationTitle = title;
     }
 
     public string AlertPanelToggleLabel => IsAlertPanelOpen

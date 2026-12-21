@@ -10,7 +10,130 @@ export interface AlertItem {
   message: string;
 }
 
+export type ThemeMode = 'Dark' | 'Light' | 'System';
+export type BackdropType = 'Mica' | 'Acrylic' | 'None';
+export type StartupPageKey = 'Overview' | 'Apps' | 'MediaServer' | 'Routines';
+
+export interface AccentColorSwatch {
+  name: string;
+  hex: string;
+}
+
+export const ACCENT_COLOR_PALETTE: AccentColorSwatch[] = [
+  { name: 'Bleu', hex: '#0078D4' },
+  { name: 'Cyan', hex: '#06B6D4' },
+  { name: 'Émeraude', hex: '#10B981' },
+  { name: 'Violet', hex: '#8B5CF6' },
+  { name: 'Rose', hex: '#EC4899' },
+  { name: 'Rouge', hex: '#EF4444' },
+  { name: 'Orange', hex: '#F97316' },
+  { name: 'Or', hex: '#EAB308' },
+];
+
+export interface AppearanceSettings {
+  customAppTitle: string;
+  themeMode: ThemeMode;
+  backdropType: BackdropType;
+  useSystemAccentColor: boolean;
+  accentColorHex: string;
+  startupPage: StartupPageKey;
+  compactMode: boolean;
+  showCpuCard: boolean;
+  showRamCard: boolean;
+  showGpuCard: boolean;
+  showNetworkCard: boolean;
+  showLatencyCard: boolean;
+  showStorageCard: boolean;
+}
+
+export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  customAppTitle: 'MonDashboard',
+  themeMode: 'Dark',
+  backdropType: 'Mica',
+  useSystemAccentColor: false,
+  accentColorHex: '#0078D4',
+  startupPage: 'Overview',
+  compactMode: false,
+  showCpuCard: true,
+  showRamCard: true,
+  showGpuCard: true,
+  showNetworkCard: true,
+  showLatencyCard: true,
+  showStorageCard: true,
+};
+
+const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
+
+export function normalizeAppearanceSettings(
+  input?: Partial<AppearanceSettings> | null
+): AppearanceSettings {
+  const src = input ?? {};
+  const title = (src.customAppTitle ?? '').trim() || DEFAULT_APPEARANCE.customAppTitle;
+  const themeMode: ThemeMode =
+    src.themeMode === 'Dark' || src.themeMode === 'Light' || src.themeMode === 'System'
+      ? src.themeMode
+      : DEFAULT_APPEARANCE.themeMode;
+  const backdropType: BackdropType =
+    src.backdropType === 'Mica' || src.backdropType === 'Acrylic' || src.backdropType === 'None'
+      ? src.backdropType
+      : DEFAULT_APPEARANCE.backdropType;
+  const startupPage: StartupPageKey =
+    src.startupPage === 'Overview' ||
+    src.startupPage === 'Apps' ||
+    src.startupPage === 'MediaServer' ||
+    src.startupPage === 'Routines'
+      ? src.startupPage
+      : DEFAULT_APPEARANCE.startupPage;
+  const rawHex = (src.accentColorHex ?? '').trim();
+  const accentColorHex = HEX_COLOR_REGEX.test(rawHex)
+    ? rawHex.toUpperCase()
+    : DEFAULT_APPEARANCE.accentColorHex;
+
+  return {
+    customAppTitle: title,
+    themeMode,
+    backdropType,
+    useSystemAccentColor: Boolean(src.useSystemAccentColor),
+    accentColorHex,
+    startupPage,
+    compactMode: Boolean(src.compactMode),
+    showCpuCard: src.showCpuCard ?? true,
+    showRamCard: src.showRamCard ?? true,
+    showGpuCard: src.showGpuCard ?? true,
+    showNetworkCard: src.showNetworkCard ?? true,
+    showLatencyCard: src.showLatencyCard ?? true,
+    showStorageCard: src.showStorageCard ?? true,
+  };
+}
+
+export function resolveStartupTab(
+  startupPage: StartupPageKey
+): 'overview' | 'apps' | 'media' | 'routines' {
+  switch (startupPage) {
+    case 'Apps':
+      return 'apps';
+    case 'MediaServer':
+      return 'media';
+    case 'Routines':
+      return 'routines';
+    default:
+      return 'overview';
+  }
+}
+
+export function resolveEffectiveTheme(
+  themeMode: ThemeMode,
+  systemPrefersDark: boolean
+): 'dark' | 'light' {
+  if (themeMode === 'Light') return 'light';
+  if (themeMode === 'Dark') return 'dark';
+  return systemPrefersDark ? 'dark' : 'light';
+}
+
 export interface DashboardSettings {
+  // Personnalisation & Apparence
+  appearance: AppearanceSettings;
+
   // Général & Démarrage
   startWithWindows: boolean;
   startMinimizedToTray: boolean;
@@ -39,6 +162,7 @@ export interface DashboardSettings {
 }
 
 export const DEFAULT_SETTINGS: DashboardSettings = {
+  appearance: { ...DEFAULT_APPEARANCE },
   startWithWindows: false,
   startMinimizedToTray: false,
   minimizeToTrayOnClose: true,

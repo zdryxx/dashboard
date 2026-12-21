@@ -34,6 +34,9 @@ public sealed class AppSettings
 
     public MediaServerConfig MediaServer { get; set; } = new();
 
+    // --- Personnalisation & Apparence (Étape 10) ---
+    public AppearanceSettings Appearance { get; set; } = new();
+
     public AppSettings Clone() => new()
     {
         StartWithWindows = StartWithWindows,
@@ -48,7 +51,8 @@ public sealed class AppSettings
         HardwareRefreshSeconds = HardwareRefreshSeconds,
         MediaRefreshSeconds = MediaRefreshSeconds,
         EnableMediaServer = EnableMediaServer,
-        MediaServer = MediaServer.Clone()
+        MediaServer = MediaServer.Clone(),
+        Appearance = Appearance.Clone()
     };
 
     public void Normalize()
@@ -68,5 +72,106 @@ public sealed class AppSettings
         MediaServer.SshPassword ??= string.Empty;
         MediaServer.VideoServiceName = (MediaServer.VideoServiceName ?? string.Empty).Trim();
         MediaServer.MoviesFolderPath = (MediaServer.MoviesFolderPath ?? string.Empty).Trim();
+
+        Appearance ??= new AppearanceSettings();
+        Appearance.Normalize();
+    }
+}
+
+/// <summary>
+/// Réglages d'apparence, de thème, de couleur d'accentuation et de mise en page de MonDashboard.
+/// </summary>
+public sealed class AppearanceSettings
+{
+    public string CustomAppTitle { get; set; } = "MonDashboard";
+
+    /// <summary>
+    /// Valeurs prises en charge : "Dark", "Light", "System".
+    /// </summary>
+    public string ThemeMode { get; set; } = "Dark";
+
+    /// <summary>
+    /// Valeurs prises en charge : "Mica", "Acrylic", "None".
+    /// </summary>
+    public string BackdropType { get; set; } = "Mica";
+
+    public bool UseSystemAccentColor { get; set; }
+
+    public string AccentColorHex { get; set; } = "#0078D4";
+
+    /// <summary>
+    /// Valeurs prises en charge : "Overview", "Apps", "MediaServer", "Routines".
+    /// </summary>
+    public string StartupPage { get; set; } = "Overview";
+
+    public bool CompactMode { get; set; }
+
+    // Visibilité des blocs sur l'Accueil
+    public bool ShowCpuCard { get; set; } = true;
+
+    public bool ShowRamCard { get; set; } = true;
+
+    public bool ShowGpuCard { get; set; } = true;
+
+    public bool ShowNetworkCard { get; set; } = true;
+
+    public bool ShowLatencyCard { get; set; } = true;
+
+    public bool ShowStorageCard { get; set; } = true;
+
+    public AppearanceSettings Clone() => new()
+    {
+        CustomAppTitle = CustomAppTitle,
+        ThemeMode = ThemeMode,
+        BackdropType = BackdropType,
+        UseSystemAccentColor = UseSystemAccentColor,
+        AccentColorHex = AccentColorHex,
+        StartupPage = StartupPage,
+        CompactMode = CompactMode,
+        ShowCpuCard = ShowCpuCard,
+        ShowRamCard = ShowRamCard,
+        ShowGpuCard = ShowGpuCard,
+        ShowNetworkCard = ShowNetworkCard,
+        ShowLatencyCard = ShowLatencyCard,
+        ShowStorageCard = ShowStorageCard
+    };
+
+    public void Normalize()
+    {
+        CustomAppTitle = string.IsNullOrWhiteSpace(CustomAppTitle)
+            ? "MonDashboard"
+            : CustomAppTitle.Trim();
+
+        ThemeMode = ThemeMode?.Trim() switch
+        {
+            "Light" => "Light",
+            "System" => "System",
+            _ => "Dark"
+        };
+
+        BackdropType = BackdropType?.Trim() switch
+        {
+            "Acrylic" => "Acrylic",
+            "None" => "None",
+            _ => "Mica"
+        };
+
+        StartupPage = StartupPage?.Trim() switch
+        {
+            "Apps" => "Apps",
+            "MediaServer" => "MediaServer",
+            "Routines" => "Routines",
+            _ => "Overview"
+        };
+
+        var hex = (AccentColorHex ?? string.Empty).Trim();
+        if (hex.Length == 7 && hex[0] == '#' && hex[1..].All(Uri.IsHexDigit))
+        {
+            AccentColorHex = hex.ToUpperInvariant();
+        }
+        else
+        {
+            AccentColorHex = "#0078D4";
+        }
     }
 }

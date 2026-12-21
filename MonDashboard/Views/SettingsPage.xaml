@@ -18,7 +18,193 @@
                 Margin="0,0,0,20"
                 FontSize="14"
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="Configuration centralisée (JSON + DPAPI), démarrage Windows administrateur, seuils d'alerte et Serveur Média PC 2." />
+                Text="Personnalisation visuelle en temps réel, configuration centralisée (JSON + DPAPI), démarrage Windows et Serveur Média." />
+
+            <!-- Section 0 : Personnalisation & Apparence (temps réel) -->
+            <ui:CardExpander
+                Margin="0,0,0,14"
+                Icon="{ui:SymbolIcon Color24}"
+                IsExpanded="True">
+                <ui:CardExpander.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Personnalisation &amp; Apparence" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="Thème, effet de fond Windows 11, couleur d'accentuation, titre personnalisé et affichage des cartes (aperçu immédiat)." />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+
+                <StackPanel Margin="0,4,0,0">
+                    <!-- Titre personnalisé -->
+                    <StackPanel Margin="0,0,0,14">
+                        <TextBlock
+                            Margin="0,0,0,6"
+                            FontSize="12.5"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="Nom personnalisé du dashboard (barre de titre)" />
+                        <ui:TextBox
+                            PlaceholderText="MonDashboard"
+                            Text="{Binding CustomAppTitle, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+
+                    <!-- Sélecteurs : Thème, Effet de fond, Page au démarrage -->
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Thème de l'interface" />
+                            <ComboBox
+                                DisplayMemberPath="Label"
+                                ItemsSource="{Binding ThemeOptions}"
+                                SelectedValue="{Binding ThemeMode, Mode=TwoWay}"
+                                SelectedValuePath="Key" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Effet de fond (Backdrop)" />
+                            <ComboBox
+                                DisplayMemberPath="Label"
+                                ItemsSource="{Binding BackdropOptions}"
+                                SelectedValue="{Binding BackdropType, Mode=TwoWay}"
+                                SelectedValuePath="Key" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Page ouverte au démarrage" />
+                            <ComboBox
+                                DisplayMemberPath="Label"
+                                ItemsSource="{Binding StartupPageOptions}"
+                                SelectedValue="{Binding StartupPage, Mode=TwoWay}"
+                                SelectedValuePath="Key" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Couleur d'accentuation : Toggle Windows + Palette 8 pastilles -->
+                    <StackPanel Margin="0,0,0,16">
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <ui:ToggleSwitch
+                                Grid.Column="0"
+                                Content="Utiliser la couleur Windows"
+                                IsChecked="{Binding UseSystemAccentColor, Mode=TwoWay}" />
+
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding ActiveAccentLabel}" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding AccentColorPalette}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button
+                                        Width="36"
+                                        Height="36"
+                                        Margin="0,0,10,6"
+                                        Padding="0"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Command="{Binding DataContext.SelectAccentColorCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                        CommandParameter="{Binding Hex}"
+                                        Cursor="Hand"
+                                        ToolTip="{Binding Name}">
+                                        <Grid Width="34" Height="34">
+                                            <Ellipse
+                                                Width="30"
+                                                Height="30"
+                                                Fill="{Binding ColorBrush}"
+                                                Stroke="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                StrokeThickness="1.5" />
+                                            <Ellipse
+                                                Width="34"
+                                                Height="34"
+                                                Stroke="{DynamicResource TextFillColorPrimaryBrush}"
+                                                StrokeThickness="2"
+                                                Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            <ui:SymbolIcon
+                                                FontSize="14"
+                                                Foreground="White"
+                                                Symbol="Checkmark24"
+                                                Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- Mode compact -->
+                    <ui:ToggleSwitch
+                        Margin="0,0,0,16"
+                        Content="Mode compact (marges, paddings et graphiques réduits sur la page Accueil)"
+                        IsChecked="{Binding CompactMode, Mode=TwoWay}" />
+
+                    <!-- Visibilité des 6 cartes sur l'Accueil -->
+                    <TextBlock
+                        Margin="0,0,0,8"
+                        FontSize="12.5"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="Blocs affichés sur la page Accueil" />
+
+                    <UniformGrid Columns="3">
+                        <ui:ToggleSwitch
+                            Margin="0,0,12,10"
+                            Content="Carte CPU"
+                            IsChecked="{Binding ShowCpuCard, Mode=TwoWay}" />
+                        <ui:ToggleSwitch
+                            Margin="0,0,12,10"
+                            Content="Carte RAM"
+                            IsChecked="{Binding ShowRamCard, Mode=TwoWay}" />
+                        <ui:ToggleSwitch
+                            Margin="0,0,0,10"
+                            Content="Carte GPU"
+                            IsChecked="{Binding ShowGpuCard, Mode=TwoWay}" />
+                        <ui:ToggleSwitch
+                            Margin="0,0,12,4"
+                            Content="Débit réseau"
+                            IsChecked="{Binding ShowNetworkCard, Mode=TwoWay}" />
+                        <ui:ToggleSwitch
+                            Margin="0,0,12,4"
+                            Content="Latence"
+                            IsChecked="{Binding ShowLatencyCard, Mode=TwoWay}" />
+                        <ui:ToggleSwitch
+                            Margin="0,0,0,4"
+                            Content="Stockage SMART"
+                            IsChecked="{Binding ShowStorageCard, Mode=TwoWay}" />
+                    </UniformGrid>
+                </StackPanel>
+            </ui:CardExpander>
 
             <!-- Section 1 : Général & Démarrage Windows -->
             <ui:CardExpander

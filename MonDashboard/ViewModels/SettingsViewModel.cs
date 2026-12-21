@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MonDashboard.Models;
@@ -9,16 +10,118 @@ using Wpf.Ui.Controls;
 
 namespace MonDashboard.ViewModels;
 
+public sealed record OptionItem(string Key, string Label);
+
+public partial class AccentColorSwatchItem : ObservableObject
+{
+    public string Name { get; }
+    public string Hex { get; }
+    public Brush ColorBrush { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public AccentColorSwatchItem(string name, string hex)
+    {
+        Name = name;
+        Hex = hex;
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        ColorBrush = brush;
+    }
+}
+
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settingsService;
     private readonly IStartupService _startupService;
     private readonly IMediaServerService _mediaServerService;
     private readonly IUpdateService _updateService;
+    private readonly IThemeService _themeService;
     private readonly IAlertService _alertService;
     private readonly ISnackbarService _snackbarService;
 
     private UpdateInfo? _availableUpdate;
+    private bool _isLoadingSettings;
+
+    // --- Options de personnalisation ---
+    public IReadOnlyList<OptionItem> ThemeOptions { get; } =
+    [
+        new("Dark", "Sombre"),
+        new("Light", "Clair"),
+        new("System", "Système")
+    ];
+
+    public IReadOnlyList<OptionItem> BackdropOptions { get; } =
+    [
+        new("Mica", "Mica"),
+        new("Acrylic", "Acrylic"),
+        new("None", "Uni")
+    ];
+
+    public IReadOnlyList<OptionItem> StartupPageOptions { get; } =
+    [
+        new("Overview", "Accueil"),
+        new("Apps", "Logiciels & Jeux"),
+        new("MediaServer", "Serveur Média"),
+        new("Routines", "Routines")
+    ];
+
+    public IReadOnlyList<AccentColorSwatchItem> AccentColorPalette { get; } =
+    [
+        new("Bleu", "#0078D4"),
+        new("Cyan", "#06B6D4"),
+        new("Émeraude", "#10B981"),
+        new("Violet", "#8B5CF6"),
+        new("Rose", "#EC4899"),
+        new("Rouge", "#EF4444"),
+        new("Orange", "#F97316"),
+        new("Or", "#EAB308")
+    ];
+
+    // --- Personnalisation & Apparence (appliqués en temps réel) ---
+    [ObservableProperty]
+    private string _customAppTitle = "MonDashboard";
+
+    [ObservableProperty]
+    private string _themeMode = "Dark";
+
+    [ObservableProperty]
+    private string _backdropType = "Mica";
+
+    [ObservableProperty]
+    private bool _useSystemAccentColor;
+
+    [ObservableProperty]
+    private string _accentColorHex = "#0078D4";
+
+    [ObservableProperty]
+    private string _startupPage = "Overview";
+
+    [ObservableProperty]
+    private bool _compactMode;
+
+    [ObservableProperty]
+    private bool _showCpuCard = true;
+
+    [ObservableProperty]
+    private bool _showRamCard = true;
+
+    [ObservableProperty]
+    private bool _showGpuCard = true;
+
+    [ObservableProperty]
+    private bool _showNetworkCard = true;
+
+    [ObservableProperty]
+    private bool _showLatencyCard = true;
+
+    [ObservableProperty]
+    private bool _showStorageCard = true;
+
+    public string ActiveAccentLabel => UseSystemAccentColor
+        ? "Couleur Windows (automatique)"
+        : AccentColorHex;
 
     // --- Général & Démarrage ---
     [ObservableProperty]
@@ -137,6 +240,7 @@ public partial class SettingsViewModel : ObservableObject
         IStartupService startupService,
         IMediaServerService mediaServerService,
         IUpdateService updateService,
+        IThemeService themeService,
         IAlertService alertService,
         ISnackbarService snackbarService)
     {
@@ -144,6 +248,7 @@ public partial class SettingsViewModel : ObservableObject
         _startupService = startupService;
         _mediaServerService = mediaServerService;
         _updateService = updateService;
+        _themeService = themeService;
         _alertService = alertService;
         _snackbarService = snackbarService;
 
@@ -152,30 +257,147 @@ public partial class SettingsViewModel : ObservableObject
 
     private void LoadFromSettings(AppSettings settings)
     {
-        StartWithWindows = settings.StartWithWindows;
-        StartMinimizedToTray = settings.StartMinimizedToTray;
-        MinimizeToTrayOnClose = settings.MinimizeToTrayOnClose;
-        EnableWindowsNotifications = settings.EnableWindowsNotifications;
-        CheckUpdatesOnStartup = settings.CheckUpdatesOnStartup;
+        _isLoadingSettings = true;
+        try
+        {
+            var appearance = settings.Appearance ?? new AppearanceSettings();
+            CustomAppTitle = appearance.CustomAppTitle;
+            ThemeMode = appearance.ThemeMode;
+            BackdropType = appearance.BackdropType;
+            UseSystemAccentColor = appearance.UseSystemAccentColor;
+            AccentColorHex = appearance.AccentColorHex;
+            StartupPage = appearance.StartupPage;
+            CompactMode = appearance.CompactMode;
+            ShowCpuCard = appearance.ShowCpuCard;
+            ShowRamCard = appearance.ShowRamCard;
+            ShowGpuCard = appearance.ShowGpuCard;
+            ShowNetworkCard = appearance.ShowNetworkCard;
+            ShowLatencyCard = appearance.ShowLatencyCard;
+            ShowStorageCard = appearance.ShowStorageCard;
 
-        DiskWarningThresholdPercent = settings.DiskWarningThresholdPercent;
-        CpuGpuTempWarningCelsius = settings.CpuGpuTempWarningCelsius;
-        DiskTempCriticalCelsius = settings.DiskTempCriticalCelsius;
-        PingTargetHost = settings.PingTargetHost;
-        HardwareRefreshSeconds = settings.HardwareRefreshSeconds;
-        MediaRefreshSeconds = settings.MediaRefreshSeconds;
+            StartWithWindows = settings.StartWithWindows;
+            StartMinimizedToTray = settings.StartMinimizedToTray;
+            MinimizeToTrayOnClose = settings.MinimizeToTrayOnClose;
+            EnableWindowsNotifications = settings.EnableWindowsNotifications;
+            CheckUpdatesOnStartup = settings.CheckUpdatesOnStartup;
 
-        EnableMediaServer = settings.EnableMediaServer;
-        MediaServerIp = settings.MediaServer.IpAddress;
-        MediaServerMac = settings.MediaServer.MacAddress;
-        MediaAppUrl = settings.MediaServer.MediaAppUrl;
-        MediaApiKey = settings.MediaServer.MediaApiKey;
-        SshUsername = settings.MediaServer.SshUsername;
-        SshPassword = settings.MediaServer.SshPassword;
-        VideoServiceName = settings.MediaServer.VideoServiceName;
-        MoviesFolderPath = settings.MediaServer.MoviesFolderPath;
+            DiskWarningThresholdPercent = settings.DiskWarningThresholdPercent;
+            CpuGpuTempWarningCelsius = settings.CpuGpuTempWarningCelsius;
+            DiskTempCriticalCelsius = settings.DiskTempCriticalCelsius;
+            PingTargetHost = settings.PingTargetHost;
+            HardwareRefreshSeconds = settings.HardwareRefreshSeconds;
+            MediaRefreshSeconds = settings.MediaRefreshSeconds;
 
-        PasswordSyncedFromModel?.Invoke(this, SshPassword);
+            EnableMediaServer = settings.EnableMediaServer;
+            MediaServerIp = settings.MediaServer.IpAddress;
+            MediaServerMac = settings.MediaServer.MacAddress;
+            MediaAppUrl = settings.MediaServer.MediaAppUrl;
+            MediaApiKey = settings.MediaServer.MediaApiKey;
+            SshUsername = settings.MediaServer.SshUsername;
+            SshPassword = settings.MediaServer.SshPassword;
+            VideoServiceName = settings.MediaServer.VideoServiceName;
+            MoviesFolderPath = settings.MediaServer.MoviesFolderPath;
+
+            PasswordSyncedFromModel?.Invoke(this, SshPassword);
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+            SyncSwatchSelection();
+            OnPropertyChanged(nameof(ActiveAccentLabel));
+        }
+    }
+
+    partial void OnCustomAppTitleChanged(string value) => ApplyLiveAppearancePreview();
+    partial void OnThemeModeChanged(string value) => ApplyLiveAppearancePreview();
+    partial void OnBackdropTypeChanged(string value) => ApplyLiveAppearancePreview();
+    partial void OnStartupPageChanged(string value) => ApplyLiveAppearancePreview();
+    partial void OnCompactModeChanged(bool value) => ApplyLiveAppearancePreview();
+    partial void OnShowCpuCardChanged(bool value) => ApplyLiveAppearancePreview();
+    partial void OnShowRamCardChanged(bool value) => ApplyLiveAppearancePreview();
+    partial void OnShowGpuCardChanged(bool value) => ApplyLiveAppearancePreview();
+    partial void OnShowNetworkCardChanged(bool value) => ApplyLiveAppearancePreview();
+    partial void OnShowLatencyCardChanged(bool value) => ApplyLiveAppearancePreview();
+    partial void OnShowStorageCardChanged(bool value) => ApplyLiveAppearancePreview();
+
+    partial void OnUseSystemAccentColorChanged(bool value)
+    {
+        SyncSwatchSelection();
+        OnPropertyChanged(nameof(ActiveAccentLabel));
+        ApplyLiveAppearancePreview();
+    }
+
+    partial void OnAccentColorHexChanged(string value)
+    {
+        SyncSwatchSelection();
+        OnPropertyChanged(nameof(ActiveAccentLabel));
+        ApplyLiveAppearancePreview();
+    }
+
+    [RelayCommand]
+    private void SelectAccentColor(string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+        {
+            return;
+        }
+
+        _isLoadingSettings = true;
+        try
+        {
+            UseSystemAccentColor = false;
+            AccentColorHex = hex.Trim().ToUpperInvariant();
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+
+        SyncSwatchSelection();
+        OnPropertyChanged(nameof(ActiveAccentLabel));
+        ApplyLiveAppearancePreview();
+    }
+
+    private void SyncSwatchSelection()
+    {
+        foreach (var swatch in AccentColorPalette)
+        {
+            swatch.IsSelected = !UseSystemAccentColor &&
+                                string.Equals(swatch.Hex, AccentColorHex, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private AppearanceSettings BuildDraftAppearance()
+    {
+        var appearance = new AppearanceSettings
+        {
+            CustomAppTitle = CustomAppTitle,
+            ThemeMode = ThemeMode,
+            BackdropType = BackdropType,
+            UseSystemAccentColor = UseSystemAccentColor,
+            AccentColorHex = AccentColorHex,
+            StartupPage = StartupPage,
+            CompactMode = CompactMode,
+            ShowCpuCard = ShowCpuCard,
+            ShowRamCard = ShowRamCard,
+            ShowGpuCard = ShowGpuCard,
+            ShowNetworkCard = ShowNetworkCard,
+            ShowLatencyCard = ShowLatencyCard,
+            ShowStorageCard = ShowStorageCard
+        };
+
+        appearance.Normalize();
+        return appearance;
+    }
+
+    private void ApplyLiveAppearancePreview()
+    {
+        if (_isLoadingSettings)
+        {
+            return;
+        }
+
+        _themeService.ApplyAppearance(BuildDraftAppearance());
     }
 
     [RelayCommand]
@@ -203,6 +425,7 @@ public partial class SettingsViewModel : ObservableObject
 
         var updated = new AppSettings
         {
+            Appearance = BuildDraftAppearance(),
             StartWithWindows = StartWithWindows,
             StartMinimizedToTray = StartMinimizedToTray,
             MinimizeToTrayOnClose = MinimizeToTrayOnClose,
@@ -230,6 +453,7 @@ public partial class SettingsViewModel : ObservableObject
 
         updated.Normalize();
         _settingsService.Save(updated);
+        _themeService.ApplyAppearance(updated.Appearance);
 
         var (startupOk, startupMessage) = _startupService.SyncStartupTask(
             updated.StartWithWindows,
@@ -344,6 +568,7 @@ public partial class SettingsViewModel : ObservableObject
     private void ResetDefaults()
     {
         var defaults = _settingsService.ResetToDefaults();
+        _themeService.ApplyAppearance(defaults.Appearance);
         _startupService.SyncStartupTask(defaults.StartWithWindows, defaults.StartMinimizedToTray);
         LoadFromSettings(defaults);
 

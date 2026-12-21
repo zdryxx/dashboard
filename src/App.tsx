@@ -29,12 +29,16 @@ import {
   AlertFilter,
   AlertItem,
   AlertLevel,
+  AppearanceSettings,
   DEFAULT_SETTINGS,
   DashboardSettings,
   addAlertToList,
   buildCyclingTestAlertPayload,
   createAlert,
+  normalizeAppearanceSettings,
   removeAlertFromList,
+  resolveEffectiveTheme,
+  resolveStartupTab,
 } from './utils/alertStore';
 import { MON_DASHBOARD_FILES, triggerProjectZipDownload } from './utils/projectFiles';
 import {
@@ -64,7 +68,11 @@ function loadPersistedSettings(): DashboardSettings {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<DashboardSettings>;
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      appearance: normalizeAppearanceSettings(parsed.appearance),
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -116,7 +124,18 @@ function createBootAlerts(): AlertItem[] {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<NavTabId>('overview');
+  const [settings, setSettings] = useState<DashboardSettings>(() => loadPersistedSettings());
+  const [liveAppearance, setLiveAppearance] = useState<AppearanceSettings>(
+    () => loadPersistedSettings().appearance
+  );
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : true
+  );
+  const [activeTab, setActiveTab] = useState<NavTabId>(() =>
+    resolveStartupTab(loadPersistedSettings().appearance.startupPage)
+  );
   const [alerts, setAlerts] = useState<AlertItem[]>(() => createBootAlerts());
   const [alertFilter, setAlertFilter] = useState<AlertFilter>('All');
   const [isAlertPanelOpen, setIsAlertPanelOpen] = useState<boolean>(() =>
@@ -125,7 +144,6 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [isCodeModalOpen, setIsCodeModalOpen] = useState<boolean>(false);
   const [isMinimizedToTray, setIsMinimizedToTray] = useState<boolean>(false);
-  const [settings, setSettings] = useState<DashboardSettings>(() => loadPersistedSettings());
   const [windowsToast, setWindowsToast] = useState<AlertItem | null>(null);
   const [simulationMode, setSimulationMode] = useState<TelemetrySimulationMode>('normal');
 
@@ -155,6 +173,7 @@ export default function App() {
   const mediaAlertTrackerRef = useRef(createMediaServerAlertTracker());
   const simModeRef = useRef<TelemetrySimulationMode>(simulationMode);
   const settingsRef = useRef<DashboardSettings>(settings);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     simModeRef.current = simulationMode;
@@ -167,6 +186,28 @@ export default function App() {
       pingTarget: settings.pingTargetHost,
     }));
   }, [settings]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (event: MediaQueryListEvent) => setSystemPrefersDark(event.matches);
+    mediaQuery.addEventListener('change', handler);
+    return () => mediaQuery.removeEventListener('change', handler);
+  }, []);
+
+  const effectiveTheme = resolveEffectiveTheme(liveAppearance.themeMode, systemPrefersDark);
+  const activeAccentHex = liveAppearance.useSystemAccentColor
+    ? '#0078D4'
+    : liveAppearance.accentColorHex;
+  const activeAccentBright =
+    activeAccentHex.toUpperCase() === '#0078D4' && effectiveTheme === 'dark'
+      ? '#60CDFF'
+      : activeAccentHex;
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--accent-color', activeAccentHex);
+    document.documentElement.style.setProperty('--accent-bright', activeAccentBright);
+  }, [activeAccentBright, activeAccentHex]);
 
   useEffect(() => {
     if (!windowsToast) return;
@@ -436,15 +477,20 @@ export default function App() {
   }, [pushAlert]);
 
   const handleSaveSettings = useCallback((next: DashboardSettings) => {
-    setSettings(next);
-    settingsRef.current = next;
+    const normalized: DashboardSettings = {
+      ...next,
+      appearance: normalizeAppearanceSettings(next.appearance),
+    };
+    setSettings(normalized);
+    setLiveAppearance(normalized.appearance);
+    settingsRef.current = normalized;
     hwAlertTrackerRef.current.alertedDiskSpace.clear();
     hwAlertTrackerRef.current.alertedDiskTemp.clear();
     hwAlertTrackerRef.current.cpuTempAlertActive = false;
     hwAlertTrackerRef.current.gpuTempAlertActive = false;
     mediaAlertTrackerRef.current.alertedHighUsageDisks.clear();
     try {
-      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
     } catch {
       // Stockage local indisponible ignoré
     }
@@ -607,6 +653,7 @@ export default function App() {
   const handleSelectTab = (tab: NavTabId) => {
     setActiveTab(tab);
     setIsMobileMenuOpen(false);
+    mainScrollRef.current?.scrollTo({ top: 0 });
   };
 
   if (isMinimizedToTray) {
@@ -622,9 +669,13 @@ export default function App() {
   }
 
   return (
-    <div className="mica-canvas flex h-screen w-full flex-col overflow-hidden text-[#F3F4F6]">
+    <div
+      data-theme={effectiveTheme}
+      data-backdrop={liveAppearance.backdropType}
+      className="mica-canvas flex h-screen w-full flex-col overflow-hidden text-[#F3F4F6]"
+    >
       {/* Barre de titre Windows 11 Fluent intégrée */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#16181D]/90 px-3 backdrop-blur-md sm:gap-4 sm:px-4">
+      <header className="mica-header flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#16181D]/90 px-3 backdrop-blur-md sm:gap-4 sm:px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
@@ -636,9 +687,12 @@ export default function App() {
             {isMobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
           <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
-            <Monitor className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
-            <span className="truncate text-sm font-semibold tracking-tight text-white">
-              MonDashboard
+            <Monitor className="accent-icon h-4 w-4 shrink-0" aria-hidden="true" />
+            <span
+              data-testid="app-custom-title"
+              className="truncate text-sm font-semibold tracking-tight text-white"
+            >
+              {liveAppearance.customAppTitle}
             </span>
           </div>
         </div>
@@ -650,14 +704,14 @@ export default function App() {
             aria-label={`Code C# (${MON_DASHBOARD_FILES.length} fichiers)`}
             className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.09] sm:px-3 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
           >
-            <Code2 className="h-3.5 w-3.5 text-[#60CDFF]" aria-hidden="true" />
+            <Code2 className="accent-icon h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Code C# ({MON_DASHBOARD_FILES.length})</span>
           </button>
 
           <button
             type="button"
             onClick={handleDirectZipDownload}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#0078D4] px-2.5 text-xs font-medium text-white whitespace-nowrap transition-colors hover:bg-[#1084DD] sm:px-3 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+            className="accent-btn inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-white whitespace-nowrap transition-all sm:px-3 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Exporter .zip</span>
@@ -724,11 +778,11 @@ export default function App() {
                     {isActive ? (
                       <span
                         aria-hidden="true"
-                        className="absolute top-1/2 left-0.5 h-4 w-[3px] -translate-y-1/2 rounded-full bg-[#60CDFF]"
+                        className="accent-indicator absolute top-1/2 left-0.5 h-4 w-[3px] -translate-y-1/2 rounded-full"
                       />
                     ) : null}
                     <Icon
-                      className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#60CDFF]' : 'text-slate-400'}`}
+                      className={`h-4 w-4 shrink-0 ${isActive ? 'accent-icon' : 'text-slate-400'}`}
                       aria-hidden="true"
                     />
                     <span>{item.label}</span>
@@ -752,12 +806,12 @@ export default function App() {
               {activeTab === 'settings' ? (
                 <span
                   aria-hidden="true"
-                  className="absolute top-1/2 left-0.5 h-4 w-[3px] -translate-y-1/2 rounded-full bg-[#60CDFF]"
+                  className="accent-indicator absolute top-1/2 left-0.5 h-4 w-[3px] -translate-y-1/2 rounded-full"
                 />
               ) : null}
               <Settings
                 className={`h-4 w-4 shrink-0 ${
-                  activeTab === 'settings' ? 'text-[#60CDFF]' : 'text-slate-400'
+                  activeTab === 'settings' ? 'accent-icon' : 'text-slate-400'
                 }`}
                 aria-hidden="true"
               />
@@ -766,10 +820,14 @@ export default function App() {
           </div>
         </nav>
 
-        <main className="min-w-0 flex-1 overflow-y-auto px-5 py-6 sm:px-7 sm:py-6">
+        <main
+          ref={mainScrollRef}
+          className="min-w-0 flex-1 overflow-y-auto px-5 py-6 sm:px-7 sm:py-6"
+        >
           {activeTab === 'overview' && (
             <OverviewPage
               settings={settings}
+              appearance={liveAppearance}
               hardware={hardware}
               network={network}
               downloadHistory={downloadHistory}
@@ -799,6 +857,7 @@ export default function App() {
             <SettingsPageView
               settings={settings}
               onSaveSettings={handleSaveSettings}
+              onLiveAppearanceChange={setLiveAppearance}
               onGenerateTestAlert={handleGenerateTestAlert}
               onAddAlert={pushAlert}
             />

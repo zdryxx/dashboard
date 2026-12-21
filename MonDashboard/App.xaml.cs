@@ -50,6 +50,7 @@ public partial class App : Application
         services.AddSingleton<IMediaServerService, MediaServerService>();
         services.AddSingleton<IRoutineService, RoutineService>();
         services.AddSingleton<IUpdateService, UpdateService>();
+        services.AddSingleton<IThemeService, ThemeService>();
 
         // ViewModels
         services.AddSingleton<MainViewModel>();
@@ -102,6 +103,9 @@ public partial class App : Application
             $"Surveillance démarrée : Matériel ({settings.HardwareRefreshSeconds} s), Réseau (Ping {settings.PingTargetHost}), {mediaSummary}.",
             "Télémétrie");
 
+        var themeService = Services.GetRequiredService<IThemeService>();
+        themeService.ApplyAppearance(settings.Appearance);
+
         var mainWindow = Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
 
@@ -114,6 +118,9 @@ public partial class App : Application
         {
             mainWindow.Show();
         }
+
+        // Réapplique le backdrop (Mica / Acrylic / None) une fois le handle de fenêtre créé
+        themeService.ApplyAppearance(settings.Appearance);
 
         // Vérification silencieuse des mises à jour 5 secondes après le démarrage (sans bloquer l'UI)
         if (settings.CheckUpdatesOnStartup)

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ACCENT_COLOR_PALETTE,
+  DEFAULT_APPEARANCE,
   DEFAULT_SETTINGS,
   addAlertToList,
   buildCyclingTestAlertPayload,
@@ -10,7 +12,10 @@ import {
   filterAlerts,
   formatDpapiPreview,
   formatTimestamp,
+  normalizeAppearanceSettings,
   removeAlertFromList,
+  resolveEffectiveTheme,
+  resolveStartupTab,
   simulateMediaConnectionTest,
   validateSettings,
 } from './alertStore';
@@ -122,4 +127,45 @@ test('buildSchtasksCommand, formatDpapiPreview, and simulateMediaConnectionTest 
   const fullOk = simulateMediaConnectionTest({ ...configuredMedia, sshPassword: 'secret' });
   assert.equal(fullOk.pingSuccess, true);
   assert.equal(fullOk.sshSuccess, true);
+});
+
+test('AppearanceSettings normalization, 8 accent swatches, theme resolution, and startupPage routing work accurately', () => {
+  assert.equal(ACCENT_COLOR_PALETTE.length, 8);
+  assert.equal(DEFAULT_APPEARANCE.customAppTitle, 'MonDashboard');
+  assert.equal(DEFAULT_APPEARANCE.themeMode, 'Dark');
+  assert.equal(DEFAULT_APPEARANCE.backdropType, 'Mica');
+  assert.equal(DEFAULT_APPEARANCE.accentColorHex, '#0078D4');
+  assert.equal(DEFAULT_APPEARANCE.showCpuCard, true);
+
+  const normalized = normalizeAppearanceSettings({
+    customAppTitle: '   ',
+    themeMode: 'Invalid' as never,
+    backdropType: 'Invalid' as never,
+    accentColorHex: 'not-a-hex',
+    startupPage: 'Apps',
+    compactMode: true,
+    showGpuCard: false,
+  });
+
+  assert.equal(normalized.customAppTitle, 'MonDashboard');
+  assert.equal(normalized.themeMode, 'Dark');
+  assert.equal(normalized.backdropType, 'Mica');
+  assert.equal(normalized.accentColorHex, '#0078D4');
+  assert.equal(normalized.startupPage, 'Apps');
+  assert.equal(normalized.compactMode, true);
+  assert.equal(normalized.showGpuCard, false);
+  assert.equal(normalized.showCpuCard, true);
+
+  const validHex = normalizeAppearanceSettings({ accentColorHex: '#10b981' });
+  assert.equal(validHex.accentColorHex, '#10B981');
+
+  assert.equal(resolveStartupTab('Overview'), 'overview');
+  assert.equal(resolveStartupTab('Apps'), 'apps');
+  assert.equal(resolveStartupTab('MediaServer'), 'media');
+  assert.equal(resolveStartupTab('Routines'), 'routines');
+
+  assert.equal(resolveEffectiveTheme('Dark', false), 'dark');
+  assert.equal(resolveEffectiveTheme('Light', true), 'light');
+  assert.equal(resolveEffectiveTheme('System', true), 'dark');
+  assert.equal(resolveEffectiveTheme('System', false), 'light');
 });

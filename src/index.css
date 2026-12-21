@@ -5,6 +5,8 @@
     color-scheme: dark;
     --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    --accent-color: #0078D4;
+    --accent-bright: #60CDFF;
   }
 
   body {
@@ -22,12 +24,25 @@
   }
 }
 
-/* Windows 11 Dark Mica layered backdrop — subtle cool tint, zero neon glow */
+/* Windows 11 Dark Mica / Acrylic / None layered backdrops */
 .mica-canvas {
   background-color: #14161a;
   background-image:
-    radial-gradient(ellipse 80% 55% at 12% 0%, rgba(56, 108, 176, 0.14), transparent 60%),
-    radial-gradient(ellipse 65% 50% at 88% 100%, rgba(30, 58, 95, 0.12), transparent 55%);
+    radial-gradient(ellipse 80% 55% at 12% 0%, color-mix(in srgb, var(--accent-color) 18%, transparent), transparent 62%),
+    radial-gradient(ellipse 65% 50% at 88% 100%, color-mix(in srgb, var(--accent-color) 12%, transparent), transparent 58%);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.mica-canvas[data-backdrop="Acrylic"] {
+  background-color: #161920;
+  background-image:
+    radial-gradient(ellipse 75% 65% at 18% 12%, color-mix(in srgb, var(--accent-color) 24%, transparent), transparent 60%),
+    radial-gradient(ellipse 70% 60% at 85% 85%, rgba(148, 163, 184, 0.11), transparent 55%);
+}
+
+.mica-canvas[data-backdrop="None"] {
+  background-color: #14161a;
+  background-image: none;
 }
 
 .mica-surface {
@@ -38,6 +53,154 @@
 .mica-pane {
   background-color: rgba(24, 26, 31, 0.86);
   backdrop-filter: blur(28px) saturate(120%);
+}
+
+.mica-canvas[data-backdrop="Acrylic"] .mica-pane {
+  background-color: rgba(28, 31, 38, 0.66);
+  backdrop-filter: blur(36px) saturate(150%);
+}
+
+.mica-canvas[data-backdrop="None"] .mica-pane {
+  background-color: #181a1f;
+  backdrop-filter: none;
+}
+
+/* Dynamic accent utilities bound to CSS variables */
+input[type="checkbox"] {
+  accent-color: var(--accent-color);
+}
+
+.accent-btn {
+  background-color: var(--accent-color);
+  color: #ffffff !important;
+}
+
+.accent-btn:hover {
+  filter: brightness(1.08);
+}
+
+.accent-indicator {
+  background-color: var(--accent-bright);
+}
+
+.accent-icon {
+  color: var(--accent-bright);
+}
+
+.accent-bar {
+  background-color: var(--accent-bright);
+}
+
+/* Windows 11 Light Theme (Fluent Design) */
+.mica-canvas[data-theme="light"] {
+  color-scheme: light;
+  background-color: #f3f5f8;
+  color: #0f172a;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 12% 0%, color-mix(in srgb, var(--accent-color) 11%, transparent), transparent 60%),
+    radial-gradient(ellipse 65% 50% at 88% 100%, color-mix(in srgb, var(--accent-color) 8%, transparent), transparent 55%);
+}
+
+.mica-canvas[data-theme="light"][data-backdrop="Acrylic"] {
+  background-color: #eef2f7;
+  background-image:
+    radial-gradient(ellipse 75% 65% at 18% 12%, color-mix(in srgb, var(--accent-color) 16%, transparent), transparent 60%),
+    radial-gradient(ellipse 70% 60% at 85% 85%, rgba(15, 23, 42, 0.05), transparent 55%);
+}
+
+.mica-canvas[data-theme="light"][data-backdrop="None"] {
+  background-color: #f3f5f8;
+  background-image: none;
+}
+
+.mica-canvas[data-theme="light"] .mica-header {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+.mica-canvas[data-theme="light"] .mica-pane {
+  background-color: rgba(255, 255, 255, 0.82);
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+.mica-canvas[data-theme="light"][data-backdrop="None"] .mica-pane {
+  background-color: #ffffff;
+}
+
+.mica-canvas[data-theme="light"] .accent-icon {
+  color: var(--accent-color);
+}
+
+.mica-canvas[data-theme="light"] .accent-indicator,
+.mica-canvas[data-theme="light"] .accent-bar {
+  background-color: var(--accent-color);
+}
+
+.mica-canvas[data-theme="light"] .text-white {
+  color: #0f172a !important;
+}
+
+.mica-canvas[data-theme="light"] .accent-btn,
+.mica-canvas[data-theme="light"] .accent-btn .text-white,
+.mica-canvas[data-theme="light"] .bg-\[\#0078D4\] {
+  color: #ffffff !important;
+}
+
+.mica-canvas[data-theme="light"] .text-slate-200 {
+  color: #1e293b !important;
+}
+
+.mica-canvas[data-theme="light"] .text-slate-300 {
+  color: #334155 !important;
+}
+
+.mica-canvas[data-theme="light"] .text-slate-400 {
+  color: #475569 !important;
+}
+
+.mica-canvas[data-theme="light"] .bg-white\/\[0\.03\] {
+  background-color: rgba(255, 255, 255, 0.86) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.mica-canvas[data-theme="light"] .bg-white\/\[0\.04\],
+.mica-canvas[data-theme="light"] .bg-white\/\[0\.05\] {
+  background-color: rgba(15, 23, 42, 0.04) !important;
+}
+
+.mica-canvas[data-theme="light"] .bg-white\/\[0\.08\],
+.mica-canvas[data-theme="light"] .bg-white\/\[0\.14\] {
+  background-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+.mica-canvas[data-theme="light"] .bg-black\/20,
+.mica-canvas[data-theme="light"] .bg-black\/25,
+.mica-canvas[data-theme="light"] .bg-black\/30 {
+  background-color: rgba(15, 23, 42, 0.04) !important;
+}
+
+.mica-canvas[data-theme="light"] .border-white\/\[0\.05\],
+.mica-canvas[data-theme="light"] .border-white\/\[0\.06\],
+.mica-canvas[data-theme="light"] .border-white\/\[0\.07\],
+.mica-canvas[data-theme="light"] .border-white\/\[0\.08\],
+.mica-canvas[data-theme="light"] .border-white\/\[0\.1\],
+.mica-canvas[data-theme="light"] .border-white\/\[0\.12\] {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+.mica-canvas[data-theme="light"] select,
+.mica-canvas[data-theme="light"] input[type="text"],
+.mica-canvas[data-theme="light"] input[type="number"],
+.mica-canvas[data-theme="light"] input[type="password"],
+.mica-canvas[data-theme="light"] input[type="url"] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+
+.mica-canvas[data-theme="light"] .bg-\[\#0F1115\],
+.mica-canvas[data-theme="light"] .bg-\[\#0F1722\]\/70 {
+  background-color: #f8fafc !important;
 }
 
 .tabular-nums {
@@ -55,10 +218,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(148, 163, 184, 0.28);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(148, 163, 184, 0.45);
 }

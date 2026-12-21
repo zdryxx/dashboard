@@ -31,6 +31,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Services/MediaServerService.cs',
   'MonDashboard/Services/RoutineService.cs',
   'MonDashboard/Services/UpdateService.cs',
+  'MonDashboard/Services/ThemeService.cs',
   'MonDashboard/ViewModels/MainViewModel.cs',
   'MonDashboard/ViewModels/OverviewViewModel.cs',
   'MonDashboard/ViewModels/AppsViewModel.cs',
@@ -49,7 +50,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Views/SettingsPage.xaml.cs',
 ];
 
-test('all 43 MonDashboard Étapes 1–9 files exist and are non-empty', () => {
+test('all 44 MonDashboard Étapes 1–10 files exist and are non-empty', () => {
   for (const relativePath of EXPECTED_FILES) {
     const absolutePath = path.resolve(process.cwd(), relativePath);
     assert.ok(fs.existsSync(absolutePath), `Missing required file: ${relativePath}`);
@@ -58,14 +59,14 @@ test('all 43 MonDashboard Étapes 1–9 files exist and are non-empty', () => {
   }
 });
 
-test('MonDashboard.csproj includes v1.0.0 metadata, PerMonitorV2 HighDpiMode, SSH.NET 2025.0.0, and all NuGet packages', () => {
+test('MonDashboard.csproj includes v1.1.0 metadata, PerMonitorV2 HighDpiMode, SSH.NET 2025.0.0, and all NuGet packages', () => {
   const csproj = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MonDashboard.csproj'), 'utf-8');
   assert.ok(csproj.includes('<TargetFramework>net8.0-windows</TargetFramework>'));
   assert.ok(csproj.includes('<UseWPF>true</UseWPF>'));
   assert.ok(csproj.includes('<ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>'));
   assert.ok(csproj.includes('<ApplicationManifest>app.manifest</ApplicationManifest>'));
   assert.ok(csproj.includes('<Product>MonDashboard</Product>'));
-  assert.ok(csproj.includes('<Version>1.0.0</Version>'));
+  assert.ok(csproj.includes('<Version>1.1.0</Version>'));
   assert.ok(csproj.includes('<Description>Dashboard système, jeux et serveur média pour Windows 11</Description>'));
   assert.ok(csproj.includes('Include="WPF-UI"'));
   assert.ok(csproj.includes('Include="CommunityToolkit.Mvvm"'));
@@ -203,4 +204,69 @@ test('Étape 9 auto-update: UpdateInfo, UpdateService (GitHub Releases + Inno Se
   assert.ok(settingsXaml.includes('Télécharger et installer'));
   assert.ok(settingsXaml.includes('Voir sur GitHub'));
   assert.ok(settingsXaml.includes('UpdateDownloadProgress'));
+});
+
+test('Étape 10 personalization: AppearanceSettings, ThemeService, dynamic title & startup page, Overview cards & compact mode, and live Settings UI', () => {
+  const appSettingsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/AppSettings.cs'), 'utf-8');
+  for (const token of [
+    'public sealed class AppearanceSettings',
+    'CustomAppTitle',
+    'ThemeMode',
+    'BackdropType',
+    'UseSystemAccentColor',
+    'AccentColorHex',
+    'StartupPage',
+    'CompactMode',
+    'ShowCpuCard',
+    'ShowRamCard',
+    'ShowGpuCard',
+    'ShowNetworkCard',
+    'ShowLatencyCard',
+    'ShowStorageCard',
+  ]) {
+    assert.ok(appSettingsCs.includes(token), `AppSettings.cs missing ${token}`);
+  }
+
+  const themeServiceCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/ThemeService.cs'), 'utf-8');
+  assert.ok(themeServiceCs.includes('ApplicationThemeManager.Apply'));
+  assert.ok(themeServiceCs.includes('ApplicationAccentColorManager.Apply'));
+  assert.ok(themeServiceCs.includes('AppsUseLightTheme'));
+  assert.ok(themeServiceCs.includes('WindowBackdropType.Mica'));
+  assert.ok(themeServiceCs.includes('WindowBackdropType.Acrylic'));
+  assert.ok(themeServiceCs.includes('WindowBackdropType.None'));
+
+  const appCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/App.xaml.cs'), 'utf-8');
+  assert.ok(appCs.includes('AddSingleton<IThemeService, ThemeService>()'));
+  assert.ok(appCs.includes('ApplyAppearance'));
+
+  const mainWindowCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MainWindow.xaml.cs'), 'utf-8');
+  assert.ok(mainWindowCs.includes('ResolveStartupPageType'));
+
+  const overviewXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/OverviewPage.xaml'), 'utf-8');
+  for (const prop of [
+    'ShowCpuCard',
+    'ShowRamCard',
+    'ShowGpuCard',
+    'ShowNetworkCard',
+    'ShowLatencyCard',
+    'ShowStorageCard',
+    'CardPadding',
+  ]) {
+    assert.ok(overviewXaml.includes(prop), `OverviewPage.xaml missing ${prop}`);
+  }
+
+  const settingsVmCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/ViewModels/SettingsViewModel.cs'), 'utf-8');
+  assert.ok(settingsVmCs.includes('IThemeService'));
+  assert.ok(settingsVmCs.includes('SelectAccentColor'));
+  assert.ok(settingsVmCs.includes('#0078D4'));
+  assert.ok(settingsVmCs.includes('#10B981'));
+  assert.ok(settingsVmCs.includes('#EAB308'));
+
+  const settingsXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/SettingsPage.xaml'), 'utf-8');
+  assert.ok(settingsXaml.includes('Personnalisation &amp; Apparence'));
+  assert.ok(settingsXaml.includes('CustomAppTitle'));
+  assert.ok(settingsXaml.includes('Utiliser la couleur Windows'));
+  assert.ok(settingsXaml.includes('SelectAccentColorCommand'));
+  assert.ok(settingsXaml.includes('CompactMode'));
+  assert.ok(settingsXaml.indexOf('Personnalisation &amp; Apparence') < settingsXaml.indexOf('Général &amp; Démarrage'));
 });

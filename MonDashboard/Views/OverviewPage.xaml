@@ -11,7 +11,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,8,24">
             <!-- En-tête -->
-            <StackPanel Margin="0,0,0,20">
+            <StackPanel Margin="{Binding HeaderMargin}">
                 <ui:TextBlock
                     Margin="0,0,0,4"
                     FontTypography="Title"
@@ -23,9 +23,15 @@
             </StackPanel>
 
             <!-- Ligne 1 : 3 cartes matérielles (CPU, RAM, GPU) -->
-            <UniformGrid Margin="0,0,0,16" Columns="3">
+            <UniformGrid
+                Margin="{Binding SectionMargin}"
+                Columns="{Binding HardwareRowColumns}"
+                Visibility="{Binding ShowHardwareRow, Converter={StaticResource BoolToVisibilityConverter}}">
                 <!-- Carte CPU -->
-                <ui:Card Margin="0,0,8,0" Padding="18">
+                <ui:Card
+                    Margin="{Binding CardSideMargin}"
+                    Padding="{Binding CardPadding}"
+                    Visibility="{Binding ShowCpuCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
@@ -55,7 +61,7 @@
 
                         <TextBlock
                             FontFamily="Consolas"
-                            FontSize="28"
+                            FontSize="{Binding MetricValueFontSize}"
                             FontWeight="SemiBold"
                             Text="{Binding CpuUsagePercent, StringFormat='{}{0:F0} %'}" />
 
@@ -76,7 +82,10 @@
                 </ui:Card>
 
                 <!-- Carte RAM -->
-                <ui:Card Margin="4,0,4,0" Padding="18">
+                <ui:Card
+                    Margin="{Binding CardSideMargin}"
+                    Padding="{Binding CardPadding}"
+                    Visibility="{Binding ShowRamCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
@@ -105,7 +114,7 @@
 
                         <TextBlock
                             FontFamily="Consolas"
-                            FontSize="28"
+                            FontSize="{Binding MetricValueFontSize}"
                             FontWeight="SemiBold"
                             Text="{Binding RamUsagePercent, StringFormat='{}{0:F0} %'}" />
 
@@ -125,7 +134,10 @@
                 </ui:Card>
 
                 <!-- Carte GPU -->
-                <ui:Card Margin="8,0,0,0" Padding="18">
+                <ui:Card
+                    Margin="{Binding CardSideMargin}"
+                    Padding="{Binding CardPadding}"
+                    Visibility="{Binding ShowGpuCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
@@ -155,7 +167,7 @@
 
                         <TextBlock
                             FontFamily="Consolas"
-                            FontSize="28"
+                            FontSize="{Binding MetricValueFontSize}"
                             FontWeight="SemiBold"
                             Text="{Binding GpuUsagePercent, StringFormat='{}{0:F0} %'}" />
 
@@ -177,19 +189,24 @@
             </UniformGrid>
 
             <!-- Ligne 2 : Graphique débit réseau (LiveChartsCore) + Latence / Perte de paquets -->
-            <Grid Margin="0,0,0,16">
+            <Grid
+                Margin="{Binding SectionMargin}"
+                Visibility="{Binding ShowNetworkRow, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.65*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{Binding NetworkColumnWidth}" />
+                    <ColumnDefinition Width="{Binding NetworkGapWidth}" />
+                    <ColumnDefinition Width="{Binding LatencyColumnWidth}" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Débit réseau Up/Down -->
-                <ui:Card Grid.Column="0" Padding="18">
+                <ui:Card
+                    Grid.Column="0"
+                    Padding="{Binding CardPadding}"
+                    Visibility="{Binding ShowNetworkCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="195" />
+                            <RowDefinition Height="{Binding NetworkChartHeight}" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="0,0,0,12">
@@ -236,12 +253,15 @@
                 </ui:Card>
 
                 <!-- Latence Ping 1.1.1.1 & Perte de paquets -->
-                <ui:Card Grid.Column="2" Padding="18">
+                <ui:Card
+                    Grid.Column="2"
+                    Padding="{Binding CardPadding}"
+                    Visibility="{Binding ShowLatencyCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="150" />
+                            <RowDefinition Height="{Binding PingChartHeight}" />
                         </Grid.RowDefinitions>
 
                         <StackPanel Grid.Row="0" Margin="0,0,0,10">
@@ -298,7 +318,9 @@
             </Grid>
 
             <!-- Ligne 3 : Disques locaux, occupation et santé SMART -->
-            <ui:Card Padding="18">
+            <ui:Card
+                Padding="{Binding CardPadding}"
+                Visibility="{Binding ShowStorageCard, Converter={StaticResource BoolToVisibilityConverter}}">
                 <StackPanel>
                     <Grid Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
@@ -319,8 +341,8 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border
-                                    Margin="0,0,0,10"
-                                    Padding="14"
+                                    Margin="{Binding DataContext.DiskItemMargin, RelativeSource={RelativeSource AncestorType=Page}}"
+                                    Padding="{Binding DataContext.DiskItemPadding, RelativeSource={RelativeSource AncestorType=Page}}"
                                     Background="{DynamicResource ControlFillColorDefaultBrush}"
                                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                                     BorderThickness="1"
