@@ -1,0 +1,501 @@
+<Page
+    x:Class="MonDashboard.Views.MediaServerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="Serveur Média"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    ScrollViewer.CanContentScroll="False">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,24">
+            <!-- En-tête -->
+            <Grid Margin="0,0,0,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <ui:TextBlock
+                        Margin="0,0,0,4"
+                        FontTypography="Title"
+                        Text="Serveur Média" />
+                    <TextBlock
+                        FontSize="13.5"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="Surveillance temps réel du PC 2 Windows, contrôle OpenSSH, Wake-on-LAN et activité média." />
+                </StackPanel>
+
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Visibility="{Binding IsMediaServerEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <ui:ProgressRing
+                        Width="20"
+                        Height="20"
+                        Margin="0,0,10,0"
+                        IsIndeterminate="True"
+                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <ui:Button
+                        Padding="14,9"
+                        Appearance="Secondary"
+                        Command="{Binding RefreshNowCommand}"
+                        Content="Actualiser"
+                        Icon="{ui:SymbolIcon ArrowSync24}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- État désactivé par défaut (partage public propre) -->
+            <ui:Card
+                Margin="0,0,0,16"
+                Padding="28"
+                Visibility="{Binding IsMediaServerDisabled, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel HorizontalAlignment="Center" MaxWidth="520">
+                    <ui:SymbolIcon
+                        Margin="0,0,0,12"
+                        HorizontalAlignment="Center"
+                        FontSize="36"
+                        Foreground="#60CDFF"
+                        Symbol="Server24" />
+                    <ui:TextBlock
+                        Margin="0,0,0,8"
+                        HorizontalAlignment="Center"
+                        FontTypography="Subtitle"
+                        Text="Surveillance du serveur distant désactivée" />
+                    <TextBlock
+                        Margin="0,0,0,18"
+                        FontSize="13.5"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="Activez la surveillance d'un serveur média distant (PC 2 Windows) et renseignez son adresse IP dans les Paramètres pour suivre son état, ses flux vidéo et ses disques SMART."
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <ui:Button
+                        HorizontalAlignment="Center"
+                        Padding="18,10"
+                        Appearance="Primary"
+                        Command="{Binding OpenSettingsCommand}"
+                        Content="Configurer dans les Paramètres"
+                        Icon="{ui:SymbolIcon Settings24}" />
+                </StackPanel>
+            </ui:Card>
+
+            <StackPanel Visibility="{Binding IsMediaServerEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
+            <!-- 1. Bandeau d'état -->
+            <ui:Card Margin="0,0,0,16" Padding="20">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse
+                                Width="11"
+                                Height="11"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                Fill="{Binding Status.StatusColorHex}" />
+                            <ui:TextBlock
+                                VerticalAlignment="Center"
+                                FontTypography="Subtitle"
+                                Text="{Binding Status.StatusLabel}" />
+                            <TextBlock
+                                Margin="12,0"
+                                VerticalAlignment="Center"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="·" />
+                            <Ellipse
+                                Width="9"
+                                Height="9"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Fill="{Binding Status.AppStatusColorHex}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="13.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding Status.AppStatusLabel}" />
+                        </StackPanel>
+
+                        <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
+                            <TextBlock
+                                FontFamily="Consolas"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding Config.IpAddress, StringFormat='IP : {0}'}" />
+                            <TextBlock
+                                Margin="10,0"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="·" />
+                            <TextBlock
+                                FontFamily="Consolas"
+                                FontSize="12.5"
+                                Foreground="#60CDFF"
+                                Text="{Binding Status.FormattedLatency, StringFormat='Latence : {0}'}" />
+                            <TextBlock
+                                Margin="10,0"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="·" />
+                            <TextBlock
+                                FontFamily="Consolas"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding Status.Uptime, StringFormat='Uptime : {0}'}" />
+                            <TextBlock
+                                Margin="10,0"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="·" />
+                            <TextBlock
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="{Binding LastUpdatedLabel}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <ui:Button
+                        Grid.Column="1"
+                        Padding="16,10"
+                        VerticalAlignment="Center"
+                        Appearance="Primary"
+                        Command="{Binding OpenMediaAppCommand}"
+                        Content="Ouvrir l'appli"
+                        Icon="{ui:SymbolIcon Open24}" />
+                </Grid>
+            </ui:Card>
+
+            <!-- 2. Barre d'actions distantes -->
+            <ui:Card Margin="0,0,0,16" Padding="16">
+                <StackPanel>
+                    <WrapPanel Orientation="Horizontal">
+                        <ui:Button
+                            Margin="0,0,10,6"
+                            Padding="14,9"
+                            Appearance="Primary"
+                            Command="{Binding WakeServerCommand}"
+                            Content="Allumer (Wake-on-LAN)"
+                            Icon="{ui:SymbolIcon Power24}" />
+                        <ui:Button
+                            Margin="0,0,10,6"
+                            Padding="14,9"
+                            Appearance="Secondary"
+                            Command="{Binding RestartVideoServiceCommand}"
+                            Content="Redémarrer le service vidéo"
+                            Icon="{ui:SymbolIcon ArrowClockwise24}" />
+                        <ui:Button
+                            Margin="0,0,10,6"
+                            Padding="14,9"
+                            Appearance="Caution"
+                            Command="{Binding RestartServerCommand}"
+                            Content="Redémarrer le PC"
+                            Icon="{ui:SymbolIcon ArrowCounterclockwise24}" />
+                        <ui:Button
+                            Margin="0,0,0,6"
+                            Padding="14,9"
+                            Appearance="Danger"
+                            Command="{Binding ShutdownServerCommand}"
+                            Content="Éteindre le PC"
+                            Icon="{ui:SymbolIcon Power24}" />
+                    </WrapPanel>
+
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding ActionFeedback}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </ui:Card>
+
+            <!-- 3. Carte Activité Média (Flux actifs + 5 derniers films) -->
+            <ui:Card Margin="0,0,0,16" Padding="20">
+                <StackPanel>
+                    <StackPanel Margin="0,0,0,14" Orientation="Horizontal">
+                        <ui:SymbolIcon Margin="0,0,10,0" FontSize="20" Foreground="#60CDFF" Symbol="MoviesAndTv24" />
+                        <ui:TextBlock VerticalAlignment="Center" FontTypography="Subtitle" Text="Activité Média" />
+                    </StackPanel>
+
+                    <!-- Lectures en cours -->
+                    <TextBlock
+                        Margin="0,0,0,8"
+                        FontSize="12.5"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="LECTURE EN COURS" />
+
+                    <TextBlock
+                        Margin="0,0,0,16"
+                        FontSize="13.5"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="Aucune lecture en cours"
+                        Visibility="{Binding HasNoActiveStreams, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                    <ItemsControl
+                        Margin="0,0,0,16"
+                        ItemsSource="{Binding ActiveStreams}"
+                        Visibility="{Binding HasActiveStreams, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    Margin="0,0,0,10"
+                                    Padding="14"
+                                    Background="#18FFFFFF"
+                                    CornerRadius="8">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock
+                                                    FontSize="14"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding Title}" />
+                                                <StackPanel Margin="0,3,0,0" Orientation="Horizontal">
+                                                    <TextBlock
+                                                        FontSize="12.5"
+                                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                        Text="{Binding User}" />
+                                                    <TextBlock
+                                                        Margin="8,0"
+                                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                        Text="·" />
+                                                    <TextBlock
+                                                        FontFamily="Consolas"
+                                                        FontSize="12.5"
+                                                        Foreground="#60CDFF"
+                                                        Text="{Binding ResolutionOrQuality}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                FontFamily="Consolas"
+                                                FontSize="13"
+                                                FontWeight="SemiBold"
+                                                Text="{Binding FormattedProgress}" />
+                                        </Grid>
+
+                                        <ProgressBar
+                                            Height="6"
+                                            Margin="0,10,0,0"
+                                            Maximum="100"
+                                            Minimum="0"
+                                            Value="{Binding ProgressPercent}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- 5 derniers films ajoutés -->
+                    <TextBlock
+                        Margin="0,4,0,8"
+                        FontSize="12.5"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="5 DERNIERS FILMS AJOUTÉS" />
+
+                    <TextBlock
+                        FontSize="13"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="Aucun film récent récupéré (configurez la clé API ou le dossier films SSH dans Paramètres)."
+                        Visibility="{Binding HasNoRecentMovies, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                    <ItemsControl
+                        ItemsSource="{Binding RecentMovies}"
+                        Visibility="{Binding HasRecentMovies, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    Margin="0,0,0,6"
+                                    Padding="12,9"
+                                    Background="#10FFFFFF"
+                                    CornerRadius="6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="13.5"
+                                            FontWeight="Medium"
+                                            Text="{Binding Title}"
+                                            TextTrimming="CharacterEllipsis" />
+
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Margin="16,0"
+                                            VerticalAlignment="Center"
+                                            FontFamily="Consolas"
+                                            FontSize="12"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Text="{Binding FormattedSize}" />
+
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            FontFamily="Consolas"
+                                            FontSize="12"
+                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                            Text="{Binding FormattedAddedDate}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ui:Card>
+
+            <!-- 4. Carte Ressources & Stockage PC 2 -->
+            <ui:Card Padding="20">
+                <StackPanel>
+                    <StackPanel Margin="0,0,0,14" Orientation="Horizontal">
+                        <ui:SymbolIcon Margin="0,0,10,0" FontSize="20" Foreground="#60CDFF" Symbol="Server24" />
+                        <ui:TextBlock VerticalAlignment="Center" FontTypography="Subtitle" Text="Ressources &amp; Stockage PC 2" />
+                    </StackPanel>
+
+                    <UniformGrid Margin="0,0,0,18" Columns="2">
+                        <Border
+                            Margin="0,0,8,0"
+                            Padding="14"
+                            Background="#14FFFFFF"
+                            CornerRadius="8">
+                            <StackPanel>
+                                <Grid>
+                                    <TextBlock FontSize="13" FontWeight="SemiBold" Text="CPU Serveur" />
+                                    <TextBlock
+                                        HorizontalAlignment="Right"
+                                        FontFamily="Consolas"
+                                        FontSize="14"
+                                        FontWeight="SemiBold"
+                                        Foreground="#60CDFF"
+                                        Text="{Binding Status.FormattedCpu}" />
+                                </Grid>
+                                <ProgressBar
+                                    Height="7"
+                                    Margin="0,10,0,0"
+                                    Maximum="100"
+                                    Minimum="0"
+                                    Value="{Binding Status.CpuUsage}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border
+                            Margin="8,0,0,0"
+                            Padding="14"
+                            Background="#14FFFFFF"
+                            CornerRadius="8">
+                            <StackPanel>
+                                <Grid>
+                                    <TextBlock FontSize="13" FontWeight="SemiBold" Text="RAM Serveur" />
+                                    <TextBlock
+                                        HorizontalAlignment="Right"
+                                        FontFamily="Consolas"
+                                        FontSize="14"
+                                        FontWeight="SemiBold"
+                                        Foreground="#60CDFF"
+                                        Text="{Binding Status.FormattedRam}" />
+                                </Grid>
+                                <ProgressBar
+                                    Height="7"
+                                    Margin="0,10,0,0"
+                                    Maximum="100"
+                                    Minimum="0"
+                                    Value="{Binding Status.RamUsagePercent}" />
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <TextBlock
+                        Margin="0,0,0,8"
+                        FontSize="12.5"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="DISQUES DISTANTS &amp; SANTÉ SMART" />
+
+                    <TextBlock
+                        FontSize="13"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="Aucun disque distant détecté (vérifiez la connexion OpenSSH dans Paramètres)."
+                        Visibility="{Binding HasNoRemoteDisks, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                    <ItemsControl
+                        ItemsSource="{Binding RemoteDisks}"
+                        Visibility="{Binding HasRemoteDisks, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    Margin="0,0,0,10"
+                                    Padding="14"
+                                    Background="#12FFFFFF"
+                                    CornerRadius="8">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                                <TextBlock FontSize="13.5" FontWeight="SemiBold" Text="{Binding DisplayName}" />
+                                                <TextBlock
+                                                    Margin="8,0"
+                                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                    Text="·" />
+                                                <TextBlock
+                                                    FontSize="12.5"
+                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                    Text="{Binding ModelName}" />
+                                            </StackPanel>
+
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                FontSize="12.5"
+                                                FontWeight="SemiBold"
+                                                Foreground="{Binding HealthColorHex}"
+                                                Text="{Binding HealthLabel, StringFormat='SMART : {0}'}" />
+                                        </Grid>
+
+                                        <ProgressBar
+                                            Height="7"
+                                            Margin="0,10,0,8"
+                                            Foreground="{Binding UsageBarColorHex}"
+                                            Maximum="100"
+                                            Minimum="0"
+                                            Value="{Binding UsagePercent}" />
+
+                                        <Grid>
+                                            <TextBlock
+                                                FontFamily="Consolas"
+                                                FontSize="12"
+                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                Text="{Binding FormattedSpaceSummary}" />
+                                            <TextBlock
+                                                HorizontalAlignment="Right"
+                                                FontFamily="Consolas"
+                                                FontSize="12"
+                                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                Text="{Binding FormattedFreeSpace}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ui:Card>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

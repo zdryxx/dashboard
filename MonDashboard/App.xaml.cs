@@ -1,0 +1,206 @@
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Extensions.DependencyInjection;
+using MonDashboard.Models;
+using MonDashboard.Services;
+using MonDashboard.ViewModels;
+using MonDashboard.Views;
+using Wpf.Ui;
+
+namespace MonDashboard;
+
+public partial class App : Application
+{
+    private static readonly object CrashLogLock = new();
+    private static readonly string CrashLogFilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "MonDashboard",
+        "crash.log");
+
+    public IServiceProvider Services { get; }
+
+    public new static App Current => (App)Application.Current;
+
+    public App()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnCurrentDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
+        Services = ConfigureServices();
+    }
+
+    private static IServiceProvider ConfigureServices()
+    {
+        var services = new ServiceCollection();
+
+        // Services applicatifs (Singletons injectés dans toute l'application)
+        services.AddSingleton<ISettingsService, SettingsService>();
+        services.AddSingleton<IStartupService, StartupService>();
+        services.AddSingleton<IAlertService, AlertService>();
+        services.AddSingleton<ISnackbarService, SnackbarService>();
+        services.AddSingleton<IHardwareService, HardwareService>();
+        services.AddSingleton<INetworkService, NetworkService>();
+        services.AddSingleton<IAppsAndGamesService, AppsAndGamesService>();
+        services.AddSingleton<IMediaServerService, MediaServerService>();
+        services.AddSingleton<IRoutineService, RoutineService>();
+
+        // ViewModels
+        services.AddSingleton<MainViewModel>();
+        services.AddSingleton<OverviewViewModel>();
+        services.AddSingleton<AppsViewModel>();
+        services.AddSingleton<MediaServerViewModel>();
+        services.AddSingleton<RoutinesViewModel>();
+        services.AddSingleton<SettingsViewModel>();
+
+        // Vues (Pages & Fenêtre principale)
+        services.AddSingleton<MainWindow>();
+        services.AddSingleton<OverviewPage>();
+        services.AddSingleton<AppsPage>();
+        services.AddSingleton<MediaServerPage>();
+        services.AddSingleton<RoutinesPage>();
+        services.AddSingleton<SettingsPage>();
+
+        return services.BuildServiceProvider();
+    }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        var settingsService = Services.GetRequiredService<ISettingsService>();
+        var settings = settingsService.CurrentSettings;
+        var alertService = Services.GetRequiredService<IAlertService>();
+
+        var startMinimized = e.Args.Any(arg =>
+            string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
+
+        alertService.AddInfo(
+            startMinimized
+                ? "MonDashboard démarré en mode administrateur directement dans le System Tray (--minimized)."
+                : "MonDashboard initialisé en mode administrateur (WPF-UI Fluent / Mica).",
+            "Système");
+
+        var hardwareService = Services.GetRequiredService<IHardwareService>();
+        var networkService = Services.GetRequiredService<INetworkService>();
+        var mediaServerService = Services.GetRequiredService<IMediaServerService>();
+        hardwareService.Start();
+        networkService.Start();
+        mediaServerService.Start();
+
+        var mediaSummary = mediaServerService.IsMonitoringEnabled
+            ? $"Serveur Média PC 2 ({settings.MediaRefreshSeconds} s)"
+            : "Serveur Média PC 2 (désactivé)";
+
+        alertService.AddInfo(
+            $"Surveillance démarrée : Matériel ({settings.HardwareRefreshSeconds} s), Réseau (Ping {settings.PingTargetHost}), {mediaSummary}.",
+            "Télémétrie");
+
+        var mainWindow = Services.GetRequiredService<MainWindow>();
+        MainWindow = mainWindow;
+
+        // Argument --minimized : démarre réduit près de l'horloge sans afficher la fenêtre principale
+        if (startMinimized)
+        {
+            mainWindow.StartHiddenInTray();
+        }
+        else
+        {
+            mainWindow.Show();
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        // Arrêt propre de tous les PeriodicTimer et libération des pilotes matériels / sockets
+        var hardwareService = Services.GetService<IHardwareService>();
+        hardwareService?.Stop();
+        hardwareService?.Dispose();
+
+        var networkService = Services.GetService<INetworkService>();
+        networkService?.Stop();
+        networkService?.Dispose();
+
+        var mediaServerService = Services.GetService<IMediaServerService>();
+        mediaServerService?.Stop();
+        mediaServerService?.Dispose();
+
+        Services.GetService<IRoutineService>()?.Dispose();
+
+        base.OnExit(e);
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        WriteCrashLog("DispatcherUnhandledException", e.Exception);
+
+        try
+        {
+            var alertService = Services?.GetService<IAlertService>();
+            alertService?.AddAlert(
+                AlertLevel.Critical,
+                $"Exception non gérée : {e.Exception.Message} (détails dans crash.log)",
+                "Runtime");
+        }
+        catch
+        {
+            // Évite toute boucle d'erreur lors de la journalisation critique
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnCurrentDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        WriteCrashLog("AppDomain.UnhandledException", e.ExceptionObject as Exception);
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        WriteCrashLog("TaskScheduler.UnobservedTaskException", e.Exception);
+        e.SetObserved();
+    }
+
+    private static void WriteCrashLog(string source, Exception? exception)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(CrashLogFilePath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+            var sb = new StringBuilder();
+            sb.AppendLine("======================================================================");
+            sb.AppendLine($"Date       : {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz}");
+            sb.AppendLine($"Version    : MonDashboard v{version}");
+            sb.AppendLine($"Source     : {source}");
+            if (exception is not null)
+            {
+                sb.AppendLine($"Exception  : {exception.GetType().FullName}");
+                sb.AppendLine($"Message    : {exception.Message}");
+                sb.AppendLine("StackTrace :");
+                sb.AppendLine(exception.ToString());
+            }
+            else
+            {
+                sb.AppendLine("Exception  : Objet d'exception non typé ou nul.");
+            }
+            sb.AppendLine();
+
+            lock (CrashLogLock)
+            {
+                File.AppendAllText(CrashLogFilePath, sb.ToString(), Encoding.UTF8);
+            }
+        }
+        catch
+        {
+            // Le journal de crash ne doit jamais provoquer d'exception secondaire
+        }
+    }
+}

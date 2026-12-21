@@ -1,0 +1,175 @@
+using System.ComponentModel;
+using System.Drawing;
+using System.Windows;
+using MonDashboard.Models;
+using MonDashboard.Services;
+using MonDashboard.ViewModels;
+using MonDashboard.Views;
+using Wpf.Ui;
+using Wpf.Ui.Controls;
+using Forms = System.Windows.Forms;
+
+namespace MonDashboard;
+
+public partial class MainWindow : FluentWindow
+{
+    private readonly MainViewModel _viewModel;
+    private readonly IAlertService _alertService;
+    private readonly ISettingsService _settingsService;
+    private readonly Forms.NotifyIcon _notifyIcon;
+    private bool _isExplicitExit;
+    private bool _hasShownTrayHint;
+    private bool _hasNavigatedInitially;
+
+    public MainWindow(
+        MainViewModel viewModel,
+        IServiceProvider serviceProvider,
+        IAlertService alertService,
+        ISettingsService settingsService,
+        ISnackbarService snackbarService)
+    {
+        _viewModel = viewModel;
+        _alertService = alertService;
+        _settingsService = settingsService;
+
+        DataContext = _viewModel;
+        InitializeComponent();
+
+        // Injection du conteneur DI dans NavigationView et liaison du SnackbarPresenter global
+        RootNavigation.SetServiceProvider(serviceProvider);
+        snackbarService.SetSnackbarPresenter(RootSnackbarPresenter);
+
+        // Initialisation de l'icône System Tray (zone de notification Windows)
+        _notifyIcon = CreateTrayIcon();
+
+        // Notifications Windows natives pour les alertes Warning / Critical
+        _alertService.WindowsNotificationRequested += OnWindowsNotificationRequested;
+
+        Loaded += OnWindowLoaded;
+    }
+
+    /// <summary>
+    /// Démarre la fenêtre sans l'afficher lorsque l'argument --minimized est passé au lancement.
+    /// </summary>
+    public void StartHiddenInTray()
+    {
+        Hide();
+        _hasShownTrayHint = true;
+    }
+
+    /// <summary>
+    /// Navigue directement vers la page Paramètres depuis une autre vue (ex. Serveur Média désactivé).
+    /// </summary>
+    public void NavigateToSettings()
+    {
+        RootNavigation.Navigate(typeof(SettingsPage));
+    }
+
+    private void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_hasNavigatedInitially)
+        {
+            _hasNavigatedInitially = true;
+            RootNavigation.Navigate(typeof(OverviewPage));
+        }
+    }
+
+    private void OnWindowsNotificationRequested(object? sender, AlertItem alert)
+    {
+        try
+        {
+            var icon = alert.Level == AlertLevel.Critical
+                ? Forms.ToolTipIcon.Error
+                : Forms.ToolTipIcon.Warning;
+            var title = $"MonDashboard — {alert.LevelLabel} ({alert.Source})";
+            _notifyIcon.ShowBalloonTip(5000, title, alert.Message, icon);
+        }
+        catch
+        {
+            // Ignore les erreurs si l'icône System Tray est déjà libérée
+        }
+    }
+
+    private Forms.NotifyIcon CreateTrayIcon()
+    {
+        var contextMenu = new Forms.ContextMenuStrip();
+
+        var openItem = new Forms.ToolStripMenuItem("Ouvrir le Dashboard");
+        openItem.Click += (_, _) => Dispatcher.Invoke(RestoreFromTray);
+
+        var exitItem = new Forms.ToolStripMenuItem("Quitter complètement");
+        exitItem.Click += (_, _) => Dispatcher.Invoke(ExitApplication);
+
+        contextMenu.Items.Add(openItem);
+        contextMenu.Items.Add(new Forms.ToolStripSeparator());
+        contextMenu.Items.Add(exitItem);
+
+        var trayIcon = new Forms.NotifyIcon
+        {
+            Icon = SystemIcons.Application,
+            Text = "MonDashboard — Actif en arrière-plan",
+            ContextMenuStrip = contextMenu,
+            Visible = true
+        };
+
+        trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
+
+        return trayIcon;
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        Focus();
+
+        if (!_hasNavigatedInitially)
+        {
+            _hasNavigatedInitially = true;
+            RootNavigation.Navigate(typeof(OverviewPage));
+        }
+
+        _viewModel.LogTrayRestored();
+    }
+
+    private void ExitApplication()
+    {
+        _isExplicitExit = true;
+        _alertService.WindowsNotificationRequested -= OnWindowsNotificationRequested;
+        _notifyIcon.Visible = false;
+        _notifyIcon.Dispose();
+        Application.Current.Shutdown();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!_isExplicitExit && _settingsService.CurrentSettings.MinimizeToTrayOnClose)
+        {
+            e.Cancel = true;
+            Hide();
+            _viewModel.LogTrayMinimized();
+
+            if (!_hasShownTrayHint && _settingsService.CurrentSettings.EnableWindowsNotifications)
+            {
+                _hasShownTrayHint = true;
+                _notifyIcon.ShowBalloonTip(
+                    2500,
+                    "MonDashboard",
+                    "L'application reste active près de l'horloge Windows. Double-cliquez sur l'icône pour la rouvrir.",
+                    Forms.ToolTipIcon.Info);
+            }
+
+            return;
+        }
+
+        _alertService.WindowsNotificationRequested -= OnWindowsNotificationRequested;
+        _notifyIcon.Visible = false;
+        _notifyIcon.Dispose();
+        base.OnClosing(e);
+    }
+}

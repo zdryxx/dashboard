@@ -1,0 +1,426 @@
+<Page
+    x:Class="MonDashboard.Views.RoutinesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="Routines"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    ScrollViewer.CanContentScroll="False">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,24">
+            <!-- En-tête -->
+            <Grid Margin="0,0,0,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <ui:TextBlock
+                        Margin="0,0,0,4"
+                        FontTypography="Title"
+                        Text="Routines &amp; Audio" />
+                    <TextBlock
+                        FontSize="13.5"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="Bascule audio Windows en un clic, lanceur rapide multi-applications et profils automatisés." />
+                </StackPanel>
+
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <ui:ProgressRing
+                        Width="20"
+                        Height="20"
+                        Margin="0,0,10,0"
+                        IsIndeterminate="True"
+                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <ui:Button
+                        Padding="14,9"
+                        Appearance="Primary"
+                        Command="{Binding OpenNewRoutineEditorCommand}"
+                        Content="Nouvelle Routine"
+                        Icon="{ui:SymbolIcon Add24}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Zone 1 : Bandeau supérieur — Contrôle Audio Rapide -->
+            <ui:Card Margin="0,0,0,18" Padding="18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                        <StackPanel Margin="0,0,0,6" Orientation="Horizontal">
+                            <ui:SymbolIcon Margin="0,0,8,0" FontSize="18" Foreground="#60CDFF" Symbol="Speaker224" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Text="Sortie audio par défaut Windows" />
+                        </StackPanel>
+
+                        <ComboBox
+                            DisplayMemberPath="Name"
+                            ItemsSource="{Binding AudioDevices}"
+                            SelectedItem="{Binding SelectedAudioDevice, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel
+                        Grid.Column="1"
+                        Margin="0,0,14,0"
+                        VerticalAlignment="Bottom">
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Volume actuel" />
+                            <TextBlock
+                                HorizontalAlignment="Right"
+                                FontFamily="Consolas"
+                                FontSize="12.5"
+                                FontWeight="SemiBold"
+                                Foreground="#60CDFF"
+                                Text="{Binding CurrentVolume, StringFormat='{}{0:F0} %'}" />
+                        </Grid>
+                        <Slider
+                            IsSnapToTickEnabled="True"
+                            Maximum="100"
+                            Minimum="0"
+                            TickFrequency="1"
+                            Value="{Binding CurrentVolume, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <ui:Button
+                        Grid.Column="2"
+                        Padding="12,9"
+                        VerticalAlignment="Bottom"
+                        Appearance="Secondary"
+                        Command="{Binding RefreshAudioDevicesCommand}"
+                        Icon="{ui:SymbolIcon ArrowSync24}"
+                        ToolTip="Actualiser les périphériques audio détectés" />
+                </Grid>
+            </ui:Card>
+
+            <!-- Panneau d'édition (+ Nouvelle Routine / Modifier) -->
+            <ui:Card
+                Margin="0,0,0,18"
+                Padding="20"
+                Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
+                    <ui:TextBlock
+                        Margin="0,0,0,14"
+                        FontTypography="Subtitle"
+                        Text="{Binding EditorTitle}" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,4"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Nom de la routine" />
+                            <ui:TextBox
+                                PlaceholderText="ex. Mode Jeu, Mode Dev, Mode Cinéma"
+                                Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock
+                                Margin="0,0,0,4"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Icône WPF-UI (SymbolRegular)" />
+                            <ComboBox
+                                ItemsSource="{Binding AvailableIconSymbols}"
+                                SelectedItem="{Binding EditIconSymbol, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Margin="0,0,0,14">
+                        <TextBlock
+                            Margin="0,0,0,4"
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="Description" />
+                        <ui:TextBox
+                            PlaceholderText="Résumé rapide de ce que déclenche cette routine"
+                            Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+
+                    <!-- Constructeur d'actions -->
+                    <TextBlock
+                        Margin="0,0,0,6"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="ACTIONS À EXÉCUTER" />
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <ComboBox
+                            Grid.Column="0"
+                            DisplayMemberPath="Label"
+                            ItemsSource="{Binding AvailableActionTypes}"
+                            SelectedItem="{Binding NewActionType, Mode=TwoWay}" />
+
+                        <ui:TextBox
+                            Grid.Column="2"
+                            PlaceholderText="Chemin .exe, URL/URI ou nom de processus"
+                            Text="{Binding NewActionTarget, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <ui:Button
+                            Grid.Column="4"
+                            Padding="10,8"
+                            Appearance="Secondary"
+                            Command="{Binding BrowseActionExecutableCommand}"
+                            Content="Parcourir .exe"
+                            Icon="{ui:SymbolIcon FolderOpen24}" />
+
+                        <ui:TextBox
+                            Grid.Column="6"
+                            PlaceholderText="Args (optionnel)"
+                            Text="{Binding NewActionArguments, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <ui:Button
+                            Grid.Column="8"
+                            Padding="12,8"
+                            Appearance="Secondary"
+                            Command="{Binding AddActionToDraftCommand}"
+                            Content="Ajouter"
+                            Icon="{ui:SymbolIcon Add24}" />
+                    </Grid>
+
+                    <ItemsControl Margin="0,0,0,14" ItemsSource="{Binding DraftActions}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    Margin="0,0,0,6"
+                                    Padding="10,7"
+                                    Background="#12FFFFFF"
+                                    CornerRadius="6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontFamily="Consolas"
+                                            FontSize="12"
+                                            Text="{Binding DisplaySummary}"
+                                            TextTrimming="CharacterEllipsis" />
+
+                                        <ui:Button
+                                            Grid.Column="1"
+                                            Padding="6,4"
+                                            Appearance="Transparent"
+                                            Command="{Binding DataContext.RemoveActionFromDraftCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                            CommandParameter="{Binding}"
+                                            Icon="{ui:SymbolIcon Delete24}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Sortie audio cible + Volume optionnel -->
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="52" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,4"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Sortie audio cible (optionnel)" />
+                            <ComboBox
+                                DisplayMemberPath="DisplayName"
+                                ItemsSource="{Binding EditorAudioOptions}"
+                                SelectedItem="{Binding EditSelectedAudioOption, Mode=TwoWay}" />
+                        </StackPanel>
+
+                        <CheckBox
+                            Grid.Column="2"
+                            Margin="0,18,10,0"
+                            VerticalAlignment="Center"
+                            Content="Appliquer volume"
+                            IsChecked="{Binding EditApplyVolume, Mode=TwoWay}" />
+
+                        <Slider
+                            Grid.Column="3"
+                            Margin="0,18,0,0"
+                            VerticalAlignment="Center"
+                            IsEnabled="{Binding EditApplyVolume}"
+                            IsSnapToTickEnabled="True"
+                            Maximum="100"
+                            Minimum="0"
+                            TickFrequency="5"
+                            Value="{Binding EditTargetVolume, Mode=TwoWay}" />
+
+                        <TextBlock
+                            Grid.Column="4"
+                            Margin="0,18,0,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            FontFamily="Consolas"
+                            FontSize="12.5"
+                            Text="{Binding EditTargetVolume, StringFormat='{}{0} %'}" />
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="#F87171"
+                            Text="{Binding EditorError}"
+                            TextWrapping="Wrap" />
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <ui:Button
+                                Margin="0,0,8,0"
+                                Padding="14,8"
+                                Appearance="Secondary"
+                                Command="{Binding CancelEditCommand}"
+                                Content="Annuler" />
+                            <ui:Button
+                                Padding="16,8"
+                                Appearance="Primary"
+                                Command="{Binding SaveRoutineCommand}"
+                                Content="Enregistrer la routine"
+                                Icon="{ui:SymbolIcon Save24}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ui:Card>
+
+            <!-- Retour d'état -->
+            <TextBlock
+                Margin="0,0,0,12"
+                FontFamily="Consolas"
+                FontSize="12"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                Text="{Binding StatusMessage}" />
+
+            <!-- Zone 2 : Grille de cartes des Routines -->
+            <ItemsControl ItemsSource="{Binding Routines}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <ui:Card Margin="0,0,12,12" Padding="18">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                        <ui:SymbolIcon
+                                            Margin="0,0,10,0"
+                                            FontSize="22"
+                                            Foreground="#60CDFF"
+                                            Symbol="{Binding ParsedSymbol}" />
+                                        <ui:TextBlock
+                                            VerticalAlignment="Center"
+                                            FontTypography="Subtitle"
+                                            Text="{Binding Name}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <ui:Button
+                                            Margin="0,0,4,0"
+                                            Padding="7,5"
+                                            Appearance="Transparent"
+                                            Command="{Binding DataContext.EditRoutineCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                            CommandParameter="{Binding}"
+                                            Icon="{ui:SymbolIcon Edit24}"
+                                            ToolTip="Modifier la routine" />
+                                        <ui:Button
+                                            Padding="7,5"
+                                            Appearance="Transparent"
+                                            Command="{Binding DataContext.DeleteRoutineCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                            CommandParameter="{Binding}"
+                                            Icon="{ui:SymbolIcon Delete24}"
+                                            ToolTip="Supprimer la routine" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Grid.Row="1" Margin="0,10,0,16">
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{Binding Description}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Margin="0,8,0,0"
+                                        FontFamily="Consolas"
+                                        FontSize="12"
+                                        Foreground="#60CDFF"
+                                        Text="{Binding SummaryText}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+
+                                <ui:Button
+                                    Grid.Row="2"
+                                    Padding="14,10"
+                                    HorizontalAlignment="Stretch"
+                                    Appearance="Primary"
+                                    Command="{Binding DataContext.ExecuteRoutineCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                    CommandParameter="{Binding}"
+                                    Content="Lancer"
+                                    Icon="{ui:SymbolIcon Play24}" />
+                            </Grid>
+                        </ui:Card>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

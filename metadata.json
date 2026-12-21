@@ -1,0 +1,8 @@
+{
+  "name": "MonDashboard — WPF .NET 8",
+  "description": "Tableau de bord client lourd Windows 11 (.NET 8, WPF-UI Fluent/Mica, MVVM, System Tray) avec aperçu interactif et export ZIP complet.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

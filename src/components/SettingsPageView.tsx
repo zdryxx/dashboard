@@ -1,0 +1,718 @@
+import { FormEvent, useEffect, useState } from 'react';
+import {
+  Activity,
+  BellPlus,
+  CheckCircle2,
+  ChevronDown,
+  FolderOpen,
+  Plug,
+  RotateCcw,
+  Save,
+  Server,
+  Settings,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react';
+import {
+  AlertLevel,
+  DEFAULT_SETTINGS,
+  DashboardSettings,
+  buildSchtasksCommand,
+  formatDpapiPreview,
+  simulateMediaConnectionTest,
+  validateSettings,
+} from '../utils/alertStore';
+
+interface SettingsPageViewProps {
+  settings: DashboardSettings;
+  onSaveSettings: (next: DashboardSettings) => void;
+  onGenerateTestAlert: () => void;
+  onAddAlert: (level: AlertLevel, message: string, source: string) => void;
+}
+
+interface SnackbarNotice {
+  kind: 'success' | 'warning' | 'error';
+  title: string;
+  message: string;
+}
+
+export function SettingsPageView({
+  settings,
+  onSaveSettings,
+  onGenerateTestAlert,
+  onAddAlert,
+}: SettingsPageViewProps) {
+  const [draft, setDraft] = useState<DashboardSettings>(settings);
+  const [openSections, setOpenSections] = useState({
+    general: true,
+    monitoring: true,
+    media: true,
+    maintenance: true,
+  });
+  const [connectionTest, setConnectionTest] = useState<{
+    status: 'idle' | 'testing' | 'ok' | 'warn';
+    text: string;
+  }>({
+    status: 'idle',
+    text: "Cliquez sur « Tester la connexion » pour vérifier le ping et l'accès OpenSSH du PC 2.",
+  });
+  const [showConfigPreview, setShowConfigPreview] = useState(false);
+  const [snackbar, setSnackbar] = useState<SnackbarNotice | null>(null);
+  const [validationText, setValidationText] = useState(
+    'Configuration chargée depuis %AppData%\\MonDashboard\\settings.json (secrets chiffrés DPAPI).'
+  );
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    if (!snackbar) return;
+    const timer = window.setTimeout(() => setSnackbar(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [snackbar]);
+
+  const toggleSection = (key: keyof typeof openSections) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleTestConnection = () => {
+    setConnectionTest({
+      status: 'testing',
+      text: `Test Ping + OpenSSH vers ${draft.mediaServerIp.trim() || 'PC 2'} en cours...`,
+    });
+
+    window.setTimeout(() => {
+      const result = simulateMediaConnectionTest(draft);
+      const ok = result.pingSuccess && result.sshSuccess;
+      setConnectionTest({
+        status: ok ? 'ok' : 'warn',
+        text: result.summary,
+      });
+      onAddAlert(ok ? 'Info' : 'Warning', result.summary, 'Serveur Média');
+      setSnackbar({
+        kind: ok ? 'success' : 'warning',
+        title: ok ? 'Connexion PC 2 validée' : 'Test de connexion incomplet',
+        message: result.summary,
+      });
+    }, 320);
+  };
+
+  const handleOpenConfigFolder = () => {
+    setShowConfigPreview((prev) => !prev);
+    onAddAlert(
+      'Info',
+      'Dossier de configuration ouvert : %AppData%\\MonDashboard (settings.json + DPAPI).',
+      'Paramètres'
+    );
+  };
+
+  const handleResetDefaults = () => {
+    setDraft(DEFAULT_SETTINGS);
+    onSaveSettings(DEFAULT_SETTINGS);
+    setValidationText('Toutes les valeurs par défaut ont été restaurées et sauvegardées.');
+    onAddAlert('Info', 'Paramètres réinitialisés aux valeurs par défaut.', 'Paramètres');
+    setSnackbar({
+      kind: 'success',
+      title: 'Paramètres réinitialisés',
+      message: 'Les valeurs par défaut ont été appliquées à tous les services.',
+    });
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const validation = validateSettings(draft);
+    if (!validation.valid) {
+      const err = validation.error ?? 'Paramètres invalides.';
+      setValidationText(`Erreur : ${err}`);
+      onAddAlert('Warning', `Enregistrement refusé : ${err}`, 'Paramètres');
+      setSnackbar({
+        kind: 'error',
+        title: 'Paramètres invalides',
+        message: err,
+      });
+      return;
+    }
+
+    const cleaned: DashboardSettings = {
+      ...draft,
+      pingTargetHost: draft.pingTargetHost.trim(),
+      mediaServerIp: draft.mediaServerIp.trim(),
+      mediaServerMac: draft.mediaServerMac.trim().toUpperCase(),
+      mediaAppUrl: draft.mediaAppUrl.trim(),
+      mediaApiKey: draft.mediaApiKey.trim(),
+      sshUsername: draft.sshUsername.trim(),
+      videoServiceName: draft.videoServiceName.trim(),
+      moviesFolderPath: draft.moviesFolderPath.trim(),
+    };
+
+    setDraft(cleaned);
+    onSaveSettings(cleaned);
+
+    const hhmmss = new Date().toTimeString().slice(0, 8);
+    const startupNote = cleaned.startWithWindows
+      ? `Tâche planifiée Admin activée (${cleaned.startMinimizedToTray ? '--minimized' : 'fenêtre visible'}).`
+      : 'Démarrage automatique Windows désactivé.';
+
+    const pc2Summary = cleaned.enableMediaServer
+      ? `PC 2 : ${cleaned.mediaServerIp}`
+      : 'PC 2 : désactivé';
+
+    setValidationText(`Paramètres enregistrés à ${hhmmss} (DPAPI). ${startupNote}`);
+    onAddAlert(
+      'Info',
+      `Paramètres enregistrés (Ping : ${cleaned.pingTargetHost}, Disque > ${cleaned.diskWarningThresholdPercent} %, CPU/GPU > ${cleaned.cpuGpuTempWarningCelsius} °C, ${pc2Summary}).`,
+      'Paramètres'
+    );
+    setSnackbar({
+      kind: 'success',
+      title: 'Paramètres enregistrés',
+      message: `Sauvegardés dans settings.json et appliqués immédiatement. ${startupNote}`,
+    });
+  };
+
+  const dpapiJsonPreview = JSON.stringify(
+    {
+      StartWithWindows: draft.startWithWindows,
+      StartMinimizedToTray: draft.startMinimizedToTray,
+      MinimizeToTrayOnClose: draft.minimizeToTrayOnClose,
+      EnableWindowsNotifications: draft.enableWindowsNotifications,
+      DiskWarningThresholdPercent: draft.diskWarningThresholdPercent,
+      CpuGpuTempWarningCelsius: draft.cpuGpuTempWarningCelsius,
+      DiskTempCriticalCelsius: draft.diskTempCriticalCelsius,
+      PingTargetHost: draft.pingTargetHost,
+      HardwareRefreshSeconds: draft.hardwareRefreshSeconds,
+      MediaRefreshSeconds: draft.mediaRefreshSeconds,
+      EnableMediaServer: draft.enableMediaServer,
+      MediaServer: {
+        IpAddress: draft.mediaServerIp,
+        MacAddress: draft.mediaServerMac,
+        MediaAppUrl: draft.mediaAppUrl,
+        MediaApiKey: formatDpapiPreview(draft.mediaApiKey),
+        SshUsername: draft.sshUsername,
+        SshPassword: formatDpapiPreview(draft.sshPassword),
+        VideoServiceName: draft.videoServiceName,
+        MoviesFolderPath: draft.moviesFolderPath,
+      },
+    },
+    null,
+    2
+  );
+
+  return (
+    <form onSubmit={handleSubmit} className="mx-auto max-w-5xl space-y-4 pb-8" noValidate>
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight text-white">Paramètres</h1>
+        <p className="text-sm text-slate-400">
+          Configuration centralisée (JSON + DPAPI), démarrage Windows administrateur, seuils d&apos;alerte et Serveur Média PC 2.
+        </p>
+      </header>
+
+      {/* Section 1 : Général & Démarrage */}
+      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+        <button
+          type="button"
+          onClick={() => toggleSection('general')}
+          aria-expanded={openSections.general}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Settings className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white">Général &amp; Démarrage</h2>
+              <p className="text-xs text-slate-400">
+                Tâche planifiée Windows (Admin sans blocage UAC), System Tray et notifications système.
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              openSections.general ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {openSections.general ? (
+          <div className="space-y-3 border-t border-white/[0.06] px-5 py-4">
+            <ToggleRow
+              id="opt-start-windows"
+              label="Démarrer automatiquement avec Windows (tâche planifiée administrateur)"
+              checked={draft.startWithWindows}
+              onChange={(checked) => setDraft({ ...draft, startWithWindows: checked })}
+            />
+            <ToggleRow
+              id="opt-start-minimized"
+              label="Démarrer réduit directement dans le System Tray (--minimized)"
+              checked={draft.startMinimizedToTray}
+              onChange={(checked) => setDraft({ ...draft, startMinimizedToTray: checked })}
+            />
+            <ToggleRow
+              id="opt-minimize-close"
+              label="Réduire dans le System Tray lors de la fermeture de la fenêtre"
+              checked={draft.minimizeToTrayOnClose}
+              onChange={(checked) => setDraft({ ...draft, minimizeToTrayOnClose: checked })}
+            />
+            <ToggleRow
+              id="opt-win-notifications"
+              label="Afficher les notifications système Windows (Avertissement et Critique)"
+              checked={draft.enableWindowsNotifications}
+              onChange={(checked) => setDraft({ ...draft, enableWindowsNotifications: checked })}
+            />
+
+            <div className="rounded-lg border border-white/[0.06] bg-black/25 px-3.5 py-2.5 font-mono text-[11px] text-slate-400 overflow-x-auto">
+              <span className="text-[#60CDFF]">Planificateur :</span>{' '}
+              {buildSchtasksCommand(draft.startWithWindows, draft.startMinimizedToTray)}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Section 2 : Monitoring & Seuils d'alerte */}
+      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+        <button
+          type="button"
+          onClick={() => toggleSection('monitoring')}
+          aria-expanded={openSections.monitoring}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Activity className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white">Monitoring &amp; Seuils d&apos;alerte</h2>
+              <p className="text-xs text-slate-400">
+                Appliqués immédiatement à HardwareService, NetworkService et MediaServerService sans redémarrer.
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              openSections.monitoring ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {openSections.monitoring ? (
+          <div className="grid grid-cols-1 gap-4 border-t border-white/[0.06] px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <label htmlFor="threshold-disk" className="block text-xs font-medium text-slate-300">
+                Seuil occupation disque (%)
+              </label>
+              <input
+                id="threshold-disk"
+                type="number"
+                min={50}
+                max={99}
+                value={draft.diskWarningThresholdPercent}
+                onChange={(e) =>
+                  setDraft({ ...draft, diskWarningThresholdPercent: Number(e.target.value) })
+                }
+                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 font-mono text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="threshold-cpu-gpu" className="block text-xs font-medium text-slate-300">
+                Alerte température CPU / GPU (°C)
+              </label>
+              <input
+                id="threshold-cpu-gpu"
+                type="number"
+                min={55}
+                max={105}
+                value={draft.cpuGpuTempWarningCelsius}
+                onChange={(e) =>
+                  setDraft({ ...draft, cpuGpuTempWarningCelsius: Number(e.target.value) })
+                }
+                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 font-mono text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="threshold-smart" className="block text-xs font-medium text-slate-300">
+                Critique température disque SMART (°C)
+              </label>
+              <input
+                id="threshold-smart"
+                type="number"
+                min={40}
+                max={80}
+                value={draft.diskTempCriticalCelsius}
+                onChange={(e) =>
+                  setDraft({ ...draft, diskTempCriticalCelsius: Number(e.target.value) })
+                }
+                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 font-mono text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="ping-target-host" className="block text-xs font-medium text-slate-300">
+                Hôte cible de Ping
+              </label>
+              <input
+                id="ping-target-host"
+                type="text"
+                value={draft.pingTargetHost}
+                onChange={(e) => setDraft({ ...draft, pingTargetHost: e.target.value })}
+                placeholder="1.1.1.1"
+                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="refresh-hardware" className="block text-xs font-medium text-slate-300">
+                Intervalle matériel (secondes)
+              </label>
+              <input
+                id="refresh-hardware"
+                type="number"
+                min={1}
+                max={30}
+                value={draft.hardwareRefreshSeconds}
+                onChange={(e) =>
+                  setDraft({ ...draft, hardwareRefreshSeconds: Number(e.target.value) })
+                }
+                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 font-mono text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="refresh-media" className="block text-xs font-medium text-slate-300">
+                Intervalle Serveur Média (secondes)
+              </label>
+              <input
+                id="refresh-media"
+                type="number"
+                min={5}
+                max={120}
+                value={draft.mediaRefreshSeconds}
+                onChange={(e) =>
+                  setDraft({ ...draft, mediaRefreshSeconds: Number(e.target.value) })
+                }
+                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 font-mono text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+              />
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Section 3 : Serveur Média (PC 2) */}
+      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+        <button
+          type="button"
+          onClick={() => toggleSection('media')}
+          aria-expanded={openSections.media}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Server className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white">Serveur Média (PC 2)</h2>
+              <p className="text-xs text-slate-400">
+                Réseau local, Wake-on-LAN, API média et OpenSSH (identifiants chiffrés via Windows DPAPI).
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              openSections.media ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {openSections.media ? (
+          <div className="space-y-4 border-t border-white/[0.06] px-5 py-4">
+            <ToggleRow
+              id="opt-enable-media-server"
+              label="Activer la surveillance d'un serveur média distant"
+              checked={draft.enableMediaServer}
+              onChange={(checked) => setDraft({ ...draft, enableMediaServer: checked })}
+            />
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label htmlFor="media-server-ip" className="block text-xs font-medium text-slate-300">
+                  Adresse IP du serveur média
+                </label>
+                <input
+                  id="media-server-ip"
+                  type="text"
+                  value={draft.mediaServerIp}
+                  onChange={(e) => setDraft({ ...draft, mediaServerIp: e.target.value })}
+                  placeholder="ex. 192.168.1.50"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="media-server-mac" className="block text-xs font-medium text-slate-300">
+                  Adresse MAC (Wake-on-LAN)
+                </label>
+                <input
+                  id="media-server-mac"
+                  type="text"
+                  value={draft.mediaServerMac}
+                  onChange={(e) => setDraft({ ...draft, mediaServerMac: e.target.value })}
+                  placeholder="ex. AA:BB:CC:DD:EE:FF"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="media-app-url" className="block text-xs font-medium text-slate-300">
+                  URL de l&apos;application média
+                </label>
+                <input
+                  id="media-app-url"
+                  type="url"
+                  value={draft.mediaAppUrl}
+                  onChange={(e) => setDraft({ ...draft, mediaAppUrl: e.target.value })}
+                  placeholder="ex. http://192.168.1.50:8096"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="media-api-key" className="block text-xs font-medium text-slate-300">
+                  Clé API Média (chiffrée DPAPI, optionnelle)
+                </label>
+                <input
+                  id="media-api-key"
+                  type="password"
+                  value={draft.mediaApiKey}
+                  onChange={(e) => setDraft({ ...draft, mediaApiKey: e.target.value })}
+                  placeholder="Clé API optionnelle"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ssh-username" className="block text-xs font-medium text-slate-300">
+                  Utilisateur SSH (OpenSSH PC 2)
+                </label>
+                <input
+                  id="ssh-username"
+                  type="text"
+                  value={draft.sshUsername}
+                  onChange={(e) => setDraft({ ...draft, sshUsername: e.target.value })}
+                  placeholder="ex. Administrateur"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ssh-password" className="block text-xs font-medium text-slate-300">
+                  Mot de passe SSH (chiffré DPAPI)
+                </label>
+                <input
+                  id="ssh-password"
+                  type="password"
+                  value={draft.sshPassword}
+                  onChange={(e) => setDraft({ ...draft, sshPassword: e.target.value })}
+                  placeholder="Mot de passe OpenSSH"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="video-service-name" className="block text-xs font-medium text-slate-300">
+                  Service Windows ou processus vidéo
+                </label>
+                <input
+                  id="video-service-name"
+                  type="text"
+                  value={draft.videoServiceName}
+                  onChange={(e) => setDraft({ ...draft, videoServiceName: e.target.value })}
+                  placeholder="ex. JellyfinServer"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="movies-folder-path" className="block text-xs font-medium text-slate-300">
+                  Dossier films PC 2 (fallback SSH)
+                </label>
+                <input
+                  id="movies-folder-path"
+                  type="text"
+                  value={draft.moviesFolderPath}
+                  onChange={(e) => setDraft({ ...draft, moviesFolderPath: e.target.value })}
+                  placeholder="ex. D:\Films"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 border-t border-white/[0.06] pt-3 sm:flex-row sm:items-center">
+              <button
+                type="button"
+                onClick={handleTestConnection}
+                disabled={connectionTest.status === 'testing'}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.05] px-4 py-2 text-xs font-medium text-white whitespace-nowrap transition-colors hover:bg-white/[0.1] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+              >
+                <Plug className="h-3.5 w-3.5 text-[#60CDFF]" aria-hidden="true" />
+                Tester la connexion
+              </button>
+              <p
+                role="status"
+                className={`text-xs ${
+                  connectionTest.status === 'ok'
+                    ? 'text-emerald-400'
+                    : connectionTest.status === 'warn'
+                      ? 'text-[#FBBF24]'
+                      : 'text-slate-400'
+                }`}
+              >
+                {connectionTest.text}
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Section 4 : Maintenance */}
+      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+        <button
+          type="button"
+          onClick={() => toggleSection('maintenance')}
+          aria-expanded={openSections.maintenance}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Wrench className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white">Maintenance</h2>
+              <p className="truncate font-mono text-xs text-slate-400">
+                %AppData%\MonDashboard\settings.json
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              openSections.maintenance ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {openSections.maintenance ? (
+          <div className="space-y-3 border-t border-white/[0.06] px-5 py-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleOpenConfigFolder}
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.09] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+              >
+                <FolderOpen className="h-3.5 w-3.5 text-[#60CDFF]" aria-hidden="true" />
+                Ouvrir le dossier de configuration
+              </button>
+              <button
+                type="button"
+                onClick={handleResetDefaults}
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.09] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                Réinitialiser par défaut
+              </button>
+              <button
+                type="button"
+                onClick={onGenerateTestAlert}
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.09] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+              >
+                <BellPlus className="h-3.5 w-3.5 text-[#60CDFF]" aria-hidden="true" />
+                Tester une alerte
+              </button>
+            </div>
+
+            {showConfigPreview ? (
+              <div className="rounded-lg border border-white/[0.08] bg-[#0F1115] p-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs text-emerald-400">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Aperçu %AppData%\MonDashboard\settings.json (secrets protégés par Windows DPAPI CurrentUser)
+                  </span>
+                </div>
+                <pre className="max-h-52 overflow-auto font-mono text-[11px] leading-relaxed text-slate-300">
+                  <code>{dpapiJsonPreview}</code>
+                </pre>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      {/* Barre d'enregistrement finale */}
+      <section className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 sm:flex-row sm:items-center">
+        <p role="status" className="text-xs text-slate-400">
+          {validationText}
+        </p>
+        <button
+          type="submit"
+          className="inline-flex items-center justify-center gap-2 self-start rounded-lg bg-[#0078D4] px-5 py-2.5 text-sm font-medium text-white whitespace-nowrap transition-colors hover:bg-[#1084DD] sm:self-auto focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+        >
+          <Save className="h-4 w-4" aria-hidden="true" />
+          Enregistrer les paramètres
+        </button>
+      </section>
+
+      {/* Confirmation visuelle Snackbar (miroir WPF-UI ISnackbarService) */}
+      {snackbar ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed right-5 bottom-5 z-50 flex max-w-md items-start gap-3 rounded-xl border px-4 py-3.5 shadow-2xl backdrop-blur-md ${
+            snackbar.kind === 'error'
+              ? 'border-red-500/40 bg-[#251518]/95 text-red-100'
+              : snackbar.kind === 'warning'
+                ? 'border-amber-500/40 bg-[#241D12]/95 text-amber-100'
+                : 'border-emerald-500/40 bg-[#12221B]/95 text-emerald-100'
+          }`}
+        >
+          <CheckCircle2
+            className={`mt-0.5 h-4 w-4 shrink-0 ${
+              snackbar.kind === 'error'
+                ? 'text-red-400'
+                : snackbar.kind === 'warning'
+                  ? 'text-amber-400'
+                  : 'text-emerald-400'
+            }`}
+            aria-hidden="true"
+          />
+          <div className="min-w-0 text-xs">
+            <p className="font-semibold text-white">{snackbar.title}</p>
+            <p className="mt-0.5 text-slate-300">{snackbar.message}</p>
+          </div>
+        </div>
+      ) : null}
+    </form>
+  );
+}
+
+interface ToggleRowProps {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+function ToggleRow({ id, label, checked, onChange }: ToggleRowProps) {
+  return (
+    <label
+      htmlFor={id}
+      className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-white/[0.05] bg-black/20 px-3.5 py-2.5"
+    >
+      <span className="text-sm text-slate-200">{label}</span>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        aria-checked={checked}
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 shrink-0 rounded accent-[#0078D4]"
+      />
+    </label>
+  );
+}

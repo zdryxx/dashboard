@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const EXPECTED_FILES = [
+  'MonDashboard/MonDashboard.csproj',
+  'MonDashboard/app.manifest',
+  'MonDashboard/App.xaml',
+  'MonDashboard/App.xaml.cs',
+  'MonDashboard/MainWindow.xaml',
+  'MonDashboard/MainWindow.xaml.cs',
+  'MonDashboard/Models/AlertItem.cs',
+  'MonDashboard/Models/AppSettings.cs',
+  'MonDashboard/Models/HardwareMetrics.cs',
+  'MonDashboard/Models/DiskInfo.cs',
+  'MonDashboard/Models/NetworkMetrics.cs',
+  'MonDashboard/Models/AppItem.cs',
+  'MonDashboard/Models/CustomAppItem.cs',
+  'MonDashboard/Models/LauncherInfo.cs',
+  'MonDashboard/Models/GameItem.cs',
+  'MonDashboard/Models/MediaServerModels.cs',
+  'MonDashboard/Models/RoutineModels.cs',
+  'MonDashboard/Services/SettingsService.cs',
+  'MonDashboard/Services/StartupService.cs',
+  'MonDashboard/Services/AlertService.cs',
+  'MonDashboard/Services/HardwareService.cs',
+  'MonDashboard/Services/NetworkService.cs',
+  'MonDashboard/Services/AppsAndGamesService.cs',
+  'MonDashboard/Services/MediaServerService.cs',
+  'MonDashboard/Services/RoutineService.cs',
+  'MonDashboard/ViewModels/MainViewModel.cs',
+  'MonDashboard/ViewModels/OverviewViewModel.cs',
+  'MonDashboard/ViewModels/AppsViewModel.cs',
+  'MonDashboard/ViewModels/MediaServerViewModel.cs',
+  'MonDashboard/ViewModels/RoutinesViewModel.cs',
+  'MonDashboard/ViewModels/SettingsViewModel.cs',
+  'MonDashboard/Views/OverviewPage.xaml',
+  'MonDashboard/Views/OverviewPage.xaml.cs',
+  'MonDashboard/Views/AppsPage.xaml',
+  'MonDashboard/Views/AppsPage.xaml.cs',
+  'MonDashboard/Views/MediaServerPage.xaml',
+  'MonDashboard/Views/MediaServerPage.xaml.cs',
+  'MonDashboard/Views/RoutinesPage.xaml',
+  'MonDashboard/Views/RoutinesPage.xaml.cs',
+  'MonDashboard/Views/SettingsPage.xaml',
+  'MonDashboard/Views/SettingsPage.xaml.cs',
+];
+
+test('all 41 MonDashboard Étapes 1–6 files exist and are non-empty', () => {
+  for (const relativePath of EXPECTED_FILES) {
+    const absolutePath = path.resolve(process.cwd(), relativePath);
+    assert.ok(fs.existsSync(absolutePath), `Missing required file: ${relativePath}`);
+    const content = fs.readFileSync(absolutePath, 'utf-8');
+    assert.ok(content.trim().length > 40, `File unexpectedly short: ${relativePath}`);
+  }
+});
+
+test('MonDashboard.csproj includes v1.0.0 metadata, PerMonitorV2 HighDpiMode, SSH.NET 2025.0.0, and all NuGet packages', () => {
+  const csproj = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MonDashboard.csproj'), 'utf-8');
+  assert.ok(csproj.includes('<TargetFramework>net8.0-windows</TargetFramework>'));
+  assert.ok(csproj.includes('<UseWPF>true</UseWPF>'));
+  assert.ok(csproj.includes('<ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>'));
+  assert.ok(csproj.includes('<ApplicationManifest>app.manifest</ApplicationManifest>'));
+  assert.ok(csproj.includes('<Product>MonDashboard</Product>'));
+  assert.ok(csproj.includes('<Version>1.0.0</Version>'));
+  assert.ok(csproj.includes('<Description>Dashboard système, jeux et serveur média pour Windows 11</Description>'));
+  assert.ok(csproj.includes('Include="WPF-UI"'));
+  assert.ok(csproj.includes('Include="CommunityToolkit.Mvvm"'));
+  assert.ok(csproj.includes('Include="Microsoft.Extensions.DependencyInjection"'));
+  assert.ok(csproj.includes('Include="LibreHardwareMonitorLib"'));
+  assert.ok(csproj.includes('Include="LiveChartsCore.SkiaSharpView.WPF"'));
+  assert.ok(csproj.includes('Include="SSH.NET" Version="2025.0.0"'));
+  assert.ok(csproj.includes('Include="AudioSwitcher.AudioApi.CoreAudio"'));
+  assert.ok(csproj.includes('Include="System.Security.Cryptography.ProtectedData"'));
+});
+
+test('App.xaml.cs registers all Singletons, handles --minimized, and logs unhandled crashes to crash.log', () => {
+  const appCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/App.xaml.cs'), 'utf-8');
+  assert.ok(appCs.includes('AddSingleton<ISettingsService, SettingsService>()'));
+  assert.ok(appCs.includes('AddSingleton<IStartupService, StartupService>()'));
+  assert.ok(appCs.includes('AddSingleton<IAlertService, AlertService>()'));
+  assert.ok(appCs.includes('AddSingleton<ISnackbarService, SnackbarService>()'));
+  assert.ok(appCs.includes('AddSingleton<IHardwareService, HardwareService>()'));
+  assert.ok(appCs.includes('AddSingleton<INetworkService, NetworkService>()'));
+  assert.ok(appCs.includes('AddSingleton<IAppsAndGamesService, AppsAndGamesService>()'));
+  assert.ok(appCs.includes('AddSingleton<IMediaServerService, MediaServerService>()'));
+  assert.ok(appCs.includes('AddSingleton<IRoutineService, RoutineService>()'));
+  assert.ok(appCs.includes('--minimized'));
+  assert.ok(appCs.includes('DispatcherUnhandledException'));
+  assert.ok(appCs.includes('AppDomain.CurrentDomain.UnhandledException'));
+  assert.ok(appCs.includes('TaskScheduler.UnobservedTaskException'));
+  assert.ok(appCs.includes('crash.log'));
+});
+
+test('SettingsService uses DPAPI CurrentUser and StartupService uses schtasks /SC ONLOGON /RL HIGHEST /F', () => {
+  const settingsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/SettingsService.cs'), 'utf-8');
+  assert.ok(settingsCs.includes('ProtectedData.Protect'));
+  assert.ok(settingsCs.includes('ProtectedData.Unprotect'));
+  assert.ok(settingsCs.includes('DataProtectionScope.CurrentUser'));
+
+  const startupCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/StartupService.cs'), 'utf-8');
+  assert.ok(startupCs.includes('schtasks.exe'));
+  assert.ok(startupCs.includes('/SC ONLOGON /RL HIGHEST /F'));
+  assert.ok(startupCs.includes('--minimized'));
+});
+
+test('Étape 7 fixes: app.manifest DPI removed, RoutineService uses device.Volume, Winget parser hardened, Games Tous (X), clean Overview, opt-in Media Server', () => {
+  const manifest = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/app.manifest'), 'utf-8');
+  assert.ok(manifest.includes('level="requireAdministrator"'));
+  assert.ok(!manifest.includes('dpiAwareness'));
+  assert.ok(!manifest.includes('dpiAware'));
+
+  const routineCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/RoutineService.cs'), 'utf-8');
+  assert.ok(routineCs.includes('device.Volume = clamped;'));
+  assert.ok(!routineCs.includes('SetVolumeAsync'));
+
+  const appsServiceCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/AppsAndGamesService.cs'), 'utf-8');
+  assert.ok(appsServiceCs.includes('package(s)'));
+  assert.ok(appsServiceCs.includes('--include-unknown'));
+  assert.ok(appsServiceCs.includes('id.Any(char.IsWhiteSpace)'));
+
+  const appsPageXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/AppsPage.xaml'), 'utf-8');
+  assert.ok(appsPageXaml.includes('AllGamesFilterLabel'));
+
+  const overviewXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/OverviewPage.xaml'), 'utf-8');
+  assert.ok(!overviewXaml.includes('Tester une alerte'));
+
+  const appSettingsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/AppSettings.cs'), 'utf-8');
+  assert.ok(appSettingsCs.includes('EnableMediaServer'));
+
+  const mediaModelsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/MediaServerModels.cs'), 'utf-8');
+  assert.ok(!mediaModelsCs.includes('192.168.1.50'));
+  assert.ok(!mediaModelsCs.includes('AA:BB:CC:DD:EE:FF'));
+
+  const mediaPageXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/MediaServerPage.xaml'), 'utf-8');
+  assert.ok(mediaPageXaml.includes('Surveillance du serveur distant désactivée'));
+  assert.ok(mediaPageXaml.includes('Configurer dans les Paramètres'));
+});
+
+test('Étape 8 improvements: auto-scan GitHub/portable apps, single + button, and dynamic Kbps/Mbps formatting', () => {
+  const appsPageXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/AppsPage.xaml'), 'utf-8');
+  assert.ok(appsPageXaml.includes('Content="Ajouter une appli"'));
+  assert.ok(!appsPageXaml.includes('Content="+ Ajouter une appli"'));
+  assert.ok(appsPageXaml.includes('Scanner les applis locales'));
+
+  const appsServiceCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/AppsAndGamesService.cs'), 'utf-8');
+  assert.ok(appsServiceCs.includes('ScanIndependentAndGitHubAppsAsync'));
+  assert.ok(appsServiceCs.includes('github\\.com/([^/\\s]+)/([^/\\s#?]+)'));
+  assert.ok(appsServiceCs.includes('DismissedKeys'));
+  assert.ok(appsServiceCs.includes('PortableScanFolders'));
+
+  const networkServiceCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/NetworkService.cs'), 'utf-8');
+  assert.ok(networkServiceCs.includes('public static string FormatSpeed(double mbps)'));
+  assert.ok(networkServiceCs.includes('"0 Kbps"'));
+  assert.ok(networkServiceCs.includes('Math.Round(downMbps, 4)'));
+
+  const overviewVmCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/ViewModels/OverviewViewModel.cs'), 'utf-8');
+  assert.ok(overviewVmCs.includes('Labeler = value => NetworkService.FormatSpeed(value)'));
+  assert.ok(overviewVmCs.includes('YToolTipLabelFormatter = point => NetworkService.FormatSpeed(point.Coordinate.PrimaryValue)'));
+  assert.ok(overviewVmCs.includes('DownloadText = NetworkService.FormatSpeed(metrics.DownloadMbps);'));
+  assert.ok(overviewVmCs.includes('UploadText = NetworkService.FormatSpeed(metrics.UploadMbps);'));
+});

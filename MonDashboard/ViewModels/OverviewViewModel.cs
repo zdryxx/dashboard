@@ -1,0 +1,356 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiveChartsCore;
+using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Painting;
+using MonDashboard.Models;
+using MonDashboard.Services;
+using SkiaSharp;
+
+namespace MonDashboard.ViewModels;
+
+public partial class OverviewViewModel : ObservableObject
+{
+    private const int BandwidthHistoryLength = 30;
+    private const int PingHistoryLength = 20;
+
+    private readonly IAlertService _alertService;
+    private readonly IHardwareService _hardwareService;
+    private readonly INetworkService _networkService;
+
+    private readonly ObservableCollection<double> _downloadValues = new();
+    private readonly ObservableCollection<double> _uploadValues = new();
+    private readonly ObservableCollection<double> _pingValues = new();
+
+    private int _testAlertCounter;
+    private DateTime _lastPingSampleTimestamp = DateTime.MinValue;
+
+    // Ligne 1 : CPU / RAM / GPU
+    [ObservableProperty]
+    private string _cpuName = "Processeur";
+
+    [ObservableProperty]
+    private double _cpuUsagePercent;
+
+    [ObservableProperty]
+    private string _cpuTemperatureText = "-- °C";
+
+    [ObservableProperty]
+    private string _cpuAccentHex = "#60CDFF";
+
+    [ObservableProperty]
+    private double _ramUsagePercent;
+
+    [ObservableProperty]
+    private string _ramDetailText = "-- Go / -- Go";
+
+    [ObservableProperty]
+    private string _ramAccentHex = "#60CDFF";
+
+    [ObservableProperty]
+    private string _gpuName = "Carte graphique";
+
+    [ObservableProperty]
+    private double _gpuUsagePercent;
+
+    [ObservableProperty]
+    private string _gpuTemperatureText = "-- °C";
+
+    [ObservableProperty]
+    private string _gpuAccentHex = "#60CDFF";
+
+    // Ligne 2 : Réseau & Latence
+    [ObservableProperty]
+    private string _networkAdapterName = "Interface active";
+
+    [ObservableProperty]
+    private string _downloadText = "0 Kbps";
+
+    [ObservableProperty]
+    private string _uploadText = "0 Kbps";
+
+    [ObservableProperty]
+    private string _pingText = "-- ms";
+
+    [ObservableProperty]
+    private string _packetLossText = "0.0 %";
+
+    [ObservableProperty]
+    private string _packetLossColorHex = "#22C55E";
+
+    [ObservableProperty]
+    private string _networkStatusText = "En ligne (1.1.1.1)";
+
+    // Ligne 3 : Disques locaux & SMART
+    [ObservableProperty]
+    private bool _hasNoDisks = true;
+
+    [ObservableProperty]
+    private int _generatedTestAlertsCount;
+
+    public ObservableCollection<DiskInfo> Disks { get; } = new();
+
+    public ISeries[] NetworkSeries { get; }
+
+    public ISeries[] PingSeries { get; }
+
+    public Axis[] HiddenXAxes { get; }
+
+    public Axis[] NetworkYAxes { get; }
+
+    public Axis[] PingYAxes { get; }
+
+    public SolidColorPaint ChartTooltipTextPaint { get; } = new(SKColor.Parse("#F3F4F6"));
+
+    public SolidColorPaint ChartTooltipBackgroundPaint { get; } = new(SKColor.Parse("#1F222A"));
+
+    public OverviewViewModel(
+        IAlertService alertService,
+        IHardwareService hardwareService,
+        INetworkService networkService)
+    {
+        _alertService = alertService;
+        _hardwareService = hardwareService;
+        _networkService = networkService;
+
+        for (var i = 0; i < BandwidthHistoryLength; i++)
+        {
+            _downloadValues.Add(0);
+            _uploadValues.Add(0);
+        }
+
+        for (var i = 0; i < PingHistoryLength; i++)
+        {
+            _pingValues.Add(0);
+        }
+
+        NetworkSeries = new ISeries[]
+        {
+            new LineSeries<double>
+            {
+                Name = "Descendant",
+                Values = _downloadValues,
+                Stroke = new SolidColorPaint(SKColor.Parse("#60CDFF"), 2),
+                Fill = new SolidColorPaint(SKColor.Parse("#60CDFF").WithAlpha(36)),
+                GeometrySize = 0,
+                LineSmoothness = 0.35,
+                YToolTipLabelFormatter = point => NetworkService.FormatSpeed(point.Coordinate.PrimaryValue)
+            },
+            new LineSeries<double>
+            {
+                Name = "Montant",
+                Values = _uploadValues,
+                Stroke = new SolidColorPaint(SKColor.Parse("#34D399"), 2),
+                Fill = new SolidColorPaint(SKColor.Parse("#34D399").WithAlpha(24)),
+                GeometrySize = 0,
+                LineSmoothness = 0.35,
+                YToolTipLabelFormatter = point => NetworkService.FormatSpeed(point.Coordinate.PrimaryValue)
+            }
+        };
+
+        PingSeries = new ISeries[]
+        {
+            new LineSeries<double>
+            {
+                Name = "Ping 1.1.1.1 (ms)",
+                Values = _pingValues,
+                Stroke = new SolidColorPaint(SKColor.Parse("#A78BFA"), 2),
+                Fill = new SolidColorPaint(SKColor.Parse("#A78BFA").WithAlpha(32)),
+                GeometrySize = 0,
+                LineSmoothness = 0.25
+            }
+        };
+
+        HiddenXAxes = new[]
+        {
+            new Axis
+            {
+                IsVisible = false,
+                ShowSeparatorLines = false
+            }
+        };
+
+        NetworkYAxes = new[]
+        {
+            new Axis
+            {
+                MinLimit = 0,
+                LabelsPaint = new SolidColorPaint(SKColor.Parse("#9CA3AF")),
+                SeparatorsPaint = new SolidColorPaint(SKColor.Parse("#2A2E37"), 1),
+                TextSize = 11,
+                Labeler = value => NetworkService.FormatSpeed(value)
+            }
+        };
+
+        PingYAxes = new[]
+        {
+            new Axis
+            {
+                MinLimit = 0,
+                LabelsPaint = new SolidColorPaint(SKColor.Parse("#9CA3AF")),
+                SeparatorsPaint = new SolidColorPaint(SKColor.Parse("#2A2E37"), 1),
+                TextSize = 11,
+                Labeler = value => $"{value:F0} ms"
+            }
+        };
+
+        _hardwareService.MetricsUpdated += OnHardwareMetricsUpdated;
+        _networkService.MetricsUpdated += OnNetworkMetricsUpdated;
+
+        ApplyHardwareMetrics(_hardwareService.LatestMetrics);
+        ApplyNetworkMetrics(_networkService.LatestMetrics, appendChartPoints: false);
+    }
+
+    private void OnHardwareMetricsUpdated(object? sender, HardwareMetrics metrics)
+    {
+        RunOnUiThread(() => ApplyHardwareMetrics(metrics));
+    }
+
+    private void OnNetworkMetricsUpdated(object? sender, NetworkMetrics metrics)
+    {
+        RunOnUiThread(() => ApplyNetworkMetrics(metrics, appendChartPoints: true));
+    }
+
+    private void ApplyHardwareMetrics(HardwareMetrics metrics)
+    {
+        CpuName = metrics.CpuName;
+        CpuUsagePercent = Math.Round(metrics.CpuUsagePercent, 1);
+        CpuTemperatureText = metrics.CpuTemperatureCelsius.HasValue
+            ? $"{metrics.CpuTemperatureCelsius.Value:F0} °C"
+            : "N/D";
+        CpuAccentHex = metrics.CpuTemperatureCelsius > 85 ? "#F59E0B" : "#60CDFF";
+
+        RamUsagePercent = Math.Round(metrics.RamUsagePercent, 1);
+        RamDetailText = metrics.RamTotalGb > 0
+            ? $"{metrics.RamUsedGb:F1} Go / {metrics.RamTotalGb:F1} Go"
+            : "-- Go / -- Go";
+        RamAccentHex = metrics.RamUsagePercent > 85 ? "#F59E0B" : "#60CDFF";
+
+        GpuName = metrics.GpuName;
+        GpuUsagePercent = Math.Round(metrics.GpuUsagePercent, 1);
+        GpuTemperatureText = metrics.GpuTemperatureCelsius.HasValue
+            ? $"{metrics.GpuTemperatureCelsius.Value:F0} °C"
+            : "N/D";
+        GpuAccentHex = metrics.GpuTemperatureCelsius > 85 ? "#F59E0B" : "#60CDFF";
+
+        Disks.Clear();
+        foreach (var disk in metrics.Disks)
+        {
+            Disks.Add(disk);
+        }
+
+        HasNoDisks = Disks.Count == 0;
+    }
+
+    private void ApplyNetworkMetrics(NetworkMetrics metrics, bool appendChartPoints)
+    {
+        NetworkAdapterName = metrics.AdapterName;
+        DownloadText = NetworkService.FormatSpeed(metrics.DownloadMbps);
+        UploadText = NetworkService.FormatSpeed(metrics.UploadMbps);
+        PingText = metrics.PingMs.HasValue ? $"{metrics.PingMs.Value:F0} ms" : "Échec";
+        PacketLossText = $"{metrics.PacketLossPercent:F1} %";
+
+        PacketLossColorHex = metrics.PacketLossPercent > 10
+            ? "#EF4444"
+            : metrics.PacketLossPercent > 0
+                ? "#F59E0B"
+                : "#22C55E";
+
+        NetworkStatusText = metrics.IsOnline
+            ? $"En ligne ({metrics.PingTarget})"
+            : $"Instable ({metrics.ConsecutivePingFailures} échecs)";
+
+        if (!appendChartPoints)
+        {
+            return;
+        }
+
+        AppendRollingValue(_downloadValues, metrics.DownloadMbps, BandwidthHistoryLength);
+        AppendRollingValue(_uploadValues, metrics.UploadMbps, BandwidthHistoryLength);
+
+        if (metrics.Timestamp - _lastPingSampleTimestamp >= TimeSpan.FromSeconds(1.8))
+        {
+            _lastPingSampleTimestamp = metrics.Timestamp;
+            AppendRollingValue(_pingValues, metrics.PingMs ?? 0, PingHistoryLength);
+        }
+    }
+
+    private static void AppendRollingValue(
+        ObservableCollection<double> collection,
+        double value,
+        int maxPoints)
+    {
+        collection.Add(Math.Round(value, 4));
+        while (collection.Count > maxPoints)
+        {
+            collection.RemoveAt(0);
+        }
+    }
+
+    private static void RunOnUiThread(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        _ = dispatcher.InvokeAsync(action);
+    }
+
+    [RelayCommand]
+    private void GenerateTestAlert()
+    {
+        _testAlertCounter++;
+        GeneratedTestAlertsCount = _testAlertCounter;
+
+        var sampleIndex = (_testAlertCounter - 1) % 3;
+        switch (sampleIndex)
+        {
+            case 0:
+                _alertService.AddInfo(
+                    $"Test MVVM #{_testAlertCounter} — Communication AlertService opérationnelle.",
+                    "Accueil");
+                break;
+            case 1:
+                _alertService.AddWarning(
+                    $"Test MVVM #{_testAlertCounter} — Latence réseau simulée élevée (84 ms sur 1.1.1.1).",
+                    "Réseau");
+                break;
+            default:
+                _alertService.AddCritical(
+                    $"Test MVVM #{_testAlertCounter} — Seuil thermique simulé dépassé (CPU 91 °C / NVMe 72 °C).",
+                    "Capteurs");
+                break;
+        }
+    }
+
+    [RelayCommand]
+    private void GenerateSpecificAlert(string level)
+    {
+        _testAlertCounter++;
+        GeneratedTestAlertsCount = _testAlertCounter;
+
+        switch (level)
+        {
+            case "Warning":
+                _alertService.AddWarning(
+                    $"Avertissement manuel #{_testAlertCounter} — Vérification SMART recommandée.",
+                    "Stockage");
+                break;
+            case "Critical":
+                _alertService.AddCritical(
+                    $"Alerte critique manuelle #{_testAlertCounter} — Température GPU au-dessus du seuil.",
+                    "Matériel");
+                break;
+            default:
+                _alertService.AddInfo(
+                    $"Information manuelle #{_testAlertCounter} — Toutes les constantes système sont nominales.",
+                    "Accueil");
+                break;
+        }
+    }
+}

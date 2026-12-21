@@ -1,0 +1,418 @@
+<Page
+    x:Class="MonDashboard.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="Paramètres"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    ScrollViewer.CanContentScroll="False">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,32">
+            <!-- En-tête -->
+            <ui:TextBlock
+                Margin="0,0,0,4"
+                FontTypography="Title"
+                Text="Paramètres" />
+            <TextBlock
+                Margin="0,0,0,20"
+                FontSize="14"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                Text="Configuration centralisée (JSON + DPAPI), démarrage Windows administrateur, seuils d'alerte et Serveur Média PC 2." />
+
+            <!-- Section 1 : Général & Démarrage Windows -->
+            <ui:CardExpander
+                Margin="0,0,0,14"
+                Icon="{ui:SymbolIcon Settings24}"
+                IsExpanded="True">
+                <ui:CardExpander.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Général &amp; Démarrage" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="Tâche planifiée Windows (Admin sans blocage UAC), System Tray et notifications système." />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+
+                <StackPanel Margin="0,4,0,0">
+                    <ui:ToggleSwitch
+                        Margin="0,0,0,12"
+                        Content="Démarrer automatiquement avec Windows (tâche planifiée administrateur)"
+                        IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />
+                    <ui:ToggleSwitch
+                        Margin="0,0,0,12"
+                        Content="Démarrer réduit directement dans le System Tray (--minimized)"
+                        IsChecked="{Binding StartMinimizedToTray, Mode=TwoWay}" />
+                    <ui:ToggleSwitch
+                        Margin="0,0,0,12"
+                        Content="Réduire dans le System Tray lors de la fermeture de la fenêtre"
+                        IsChecked="{Binding MinimizeToTrayOnClose, Mode=TwoWay}" />
+                    <ui:ToggleSwitch
+                        Content="Afficher les notifications système Windows pour les alertes Avertissement et Critique"
+                        IsChecked="{Binding EnableWindowsNotifications, Mode=TwoWay}" />
+                </StackPanel>
+            </ui:CardExpander>
+
+            <!-- Section 2 : Monitoring & Seuils d'alerte -->
+            <ui:CardExpander
+                Margin="0,0,0,14"
+                Icon="{ui:SymbolIcon Pulse24}"
+                IsExpanded="True">
+                <ui:CardExpander.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Monitoring &amp; Seuils d'alerte" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="Appliqués immédiatement à HardwareService, NetworkService et MediaServerService sans redémarrer." />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+
+                <StackPanel Margin="0,4,0,0">
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Seuil occupation disque (%)" />
+                            <ui:NumberBox
+                                MaxDecimalPlaces="0"
+                                Maximum="99"
+                                Minimum="50"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{Binding DiskWarningThresholdPercent, Mode=TwoWay}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Alerte température CPU / GPU (°C)" />
+                            <ui:NumberBox
+                                MaxDecimalPlaces="0"
+                                Maximum="105"
+                                Minimum="55"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{Binding CpuGpuTempWarningCelsius, Mode=TwoWay}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Critique température disque SMART (°C)" />
+                            <ui:NumberBox
+                                MaxDecimalPlaces="0"
+                                Maximum="80"
+                                Minimum="40"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{Binding DiskTempCriticalCelsius, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Hôte cible de Ping (DNS ou serveur)" />
+                            <ui:TextBox
+                                PlaceholderText="1.1.1.1"
+                                Text="{Binding PingTargetHost, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Intervalle matériel (secondes)" />
+                            <ui:NumberBox
+                                MaxDecimalPlaces="0"
+                                Maximum="30"
+                                Minimum="1"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{Binding HardwareRefreshSeconds, Mode=TwoWay}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Intervalle Serveur Média (secondes)" />
+                            <ui:NumberBox
+                                MaxDecimalPlaces="0"
+                                Maximum="120"
+                                Minimum="5"
+                                SmallChange="5"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{Binding MediaRefreshSeconds, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ui:CardExpander>
+
+            <!-- Section 3 : Serveur Média (PC 2 Windows) -->
+            <ui:CardExpander
+                Margin="0,0,0,14"
+                Icon="{ui:SymbolIcon Server24}"
+                IsExpanded="True">
+                <ui:CardExpander.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Serveur Média (PC 2)" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="Paramètres IP, Wake-on-LAN, API vidéo et OpenSSH (identifiants chiffrés via Windows DPAPI)." />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+
+                <StackPanel Margin="0,4,0,0">
+                    <ui:ToggleSwitch
+                        Margin="0,0,0,14"
+                        Content="Activer la surveillance d'un serveur média distant"
+                        IsChecked="{Binding EnableMediaServer, Mode=TwoWay}" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Adresse IP du PC 2" />
+                            <ui:TextBox
+                                PlaceholderText="ex. 192.168.1.50"
+                                Text="{Binding MediaServerIp, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Adresse MAC (Wake-on-LAN)" />
+                            <ui:TextBox
+                                PlaceholderText="ex. AA:BB:CC:DD:EE:FF"
+                                Text="{Binding MediaServerMac, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="URL de l'application média (Jellyfin / Plex / custom)" />
+                            <ui:TextBox
+                                PlaceholderText="ex. http://192.168.1.50:8096"
+                                Text="{Binding MediaAppUrl, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Clé API Média (chiffrée DPAPI, optionnelle)" />
+                            <ui:TextBox
+                                PlaceholderText="Clé API optionnelle"
+                                Text="{Binding MediaApiKey, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Utilisateur SSH (OpenSSH PC 2)" />
+                            <ui:TextBox
+                                PlaceholderText="ex. Administrateur"
+                                Text="{Binding SshUsername, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Mot de passe SSH (chiffré DPAPI)" />
+                            <ui:PasswordBox
+                                x:Name="SshPasswordInput"
+                                PasswordChanged="OnSshPasswordChanged"
+                                PlaceholderText="Mot de passe OpenSSH" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Service Windows ou processus vidéo" />
+                            <ui:TextBox
+                                PlaceholderText="ex. JellyfinServer"
+                                Text="{Binding VideoServiceName, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Dossier films sur le PC 2 (fallback SSH)" />
+                            <ui:TextBox
+                                PlaceholderText="ex. D:\Films"
+                                Text="{Binding MoviesFolderPath, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Bouton Tester la connexion (Ping + OpenSSH) -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <ui:Button
+                            Grid.Column="0"
+                            Margin="0,0,14,0"
+                            Padding="14,8"
+                            Appearance="Secondary"
+                            Command="{Binding TestConnectionCommand}"
+                            Content="Tester la connexion"
+                            Icon="{ui:SymbolIcon PlugConnected24}" />
+
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            FontSize="12.5"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding ConnectionTestResult}"
+                            TextWrapping="Wrap" />
+                    </Grid>
+                </StackPanel>
+            </ui:CardExpander>
+
+            <!-- Section 4 : Maintenance -->
+            <ui:CardExpander
+                Margin="0,0,0,18"
+                Icon="{ui:SymbolIcon Wrench24}"
+                IsExpanded="True">
+                <ui:CardExpander.Header>
+                    <StackPanel>
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Maintenance" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding ConfigDirectoryPath}" />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+
+                <WrapPanel Orientation="Horizontal">
+                    <ui:Button
+                        Margin="0,0,10,6"
+                        Padding="14,8"
+                        Appearance="Secondary"
+                        Command="{Binding OpenConfigFolderCommand}"
+                        Content="Ouvrir le dossier de configuration"
+                        Icon="{ui:SymbolIcon FolderOpen24}" />
+                    <ui:Button
+                        Margin="0,0,10,6"
+                        Padding="14,8"
+                        Appearance="Secondary"
+                        Command="{Binding ResetDefaultsCommand}"
+                        Content="Réinitialiser par défaut"
+                        Icon="{ui:SymbolIcon ArrowReset24}" />
+                    <ui:Button
+                        Margin="0,0,0,6"
+                        Padding="14,8"
+                        Appearance="Secondary"
+                        Command="{Binding GenerateTestAlertCommand}"
+                        Content="Tester une alerte"
+                        Icon="{ui:SymbolIcon AlertUrgent24}" />
+                </WrapPanel>
+            </ui:CardExpander>
+
+            <!-- Barre d'enregistrement finale -->
+            <ui:Card Padding="18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock
+                        Grid.Column="0"
+                        Margin="0,0,16,0"
+                        VerticalAlignment="Center"
+                        FontSize="12.5"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding ValidationFeedback}"
+                        TextWrapping="Wrap" />
+
+                    <ui:Button
+                        Grid.Column="1"
+                        Padding="20,10"
+                        Appearance="Primary"
+                        Command="{Binding SaveSettingsCommand}"
+                        Content="Enregistrer les paramètres"
+                        Icon="{ui:SymbolIcon Save24}" />
+                </Grid>
+            </ui:Card>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
