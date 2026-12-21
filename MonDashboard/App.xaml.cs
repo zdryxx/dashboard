@@ -20,6 +20,8 @@ public partial class App : Application
         "MonDashboard",
         "crash.log");
 
+    private readonly CancellationTokenSource _startupTasksCts = new();
+
     public IServiceProvider Services { get; }
 
     public new static App Current => (App)Application.Current;
@@ -47,6 +49,7 @@ public partial class App : Application
         services.AddSingleton<IAppsAndGamesService, AppsAndGamesService>();
         services.AddSingleton<IMediaServerService, MediaServerService>();
         services.AddSingleton<IRoutineService, RoutineService>();
+        services.AddSingleton<IUpdateService, UpdateService>();
 
         // ViewModels
         services.AddSingleton<MainViewModel>();
@@ -111,10 +114,56 @@ public partial class App : Application
         {
             mainWindow.Show();
         }
+
+        // Vérification silencieuse des mises à jour 5 secondes après le démarrage (sans bloquer l'UI)
+        if (settings.CheckUpdatesOnStartup)
+        {
+            _ = CheckUpdatesSilentlyAfterStartupAsync(_startupTasksCts.Token);
+        }
+    }
+
+    private async Task CheckUpdatesSilentlyAfterStartupAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+
+            var updateService = Services.GetRequiredService<IUpdateService>();
+            var update = await updateService.CheckForUpdatesAsync(ct).ConfigureAwait(false);
+
+            if (update.IsUpdateAvailable)
+            {
+                var alertService = Services.GetRequiredService<IAlertService>();
+                alertService.AddInfo(
+                    $"Mise à jour v{update.LatestVersion} disponible — rendez-vous dans Paramètres pour l'installer.",
+                    "Mises à jour");
+
+                var settingsViewModel = Services.GetService<SettingsViewModel>();
+                settingsViewModel?.ApplyDiscoveredUpdate(update);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Arrêt normal de l'application avant la fin du délai
+        }
+        catch
+        {
+            // La vérification silencieuse ne doit jamais perturber le démarrage
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        try
+        {
+            _startupTasksCts.Cancel();
+            _startupTasksCts.Dispose();
+        }
+        catch
+        {
+            // Ignore lors de la fermeture
+        }
+
         // Arrêt propre de tous les PeriodicTimer et libération des pilotes matériels / sockets
         var hardwareService = Services.GetService<IHardwareService>();
         hardwareService?.Stop();
@@ -129,6 +178,7 @@ public partial class App : Application
         mediaServerService?.Dispose();
 
         Services.GetService<IRoutineService>()?.Dispose();
+        Services.GetService<IUpdateService>()?.Dispose();
 
         base.OnExit(e);
     }

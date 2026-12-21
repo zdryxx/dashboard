@@ -16,6 +16,7 @@ export interface DashboardSettings {
   startMinimizedToTray: boolean;
   minimizeToTrayOnClose: boolean;
   enableWindowsNotifications: boolean;
+  checkUpdatesOnStartup: boolean;
 
   // Monitoring & Seuils d'alerte
   diskWarningThresholdPercent: number;
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   startMinimizedToTray: false,
   minimizeToTrayOnClose: true,
   enableWindowsNotifications: true,
+  checkUpdatesOnStartup: true,
   diskWarningThresholdPercent: 85,
   cpuGpuTempWarningCelsius: 85,
   diskTempCriticalCelsius: 55,

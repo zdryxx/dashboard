@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MonDashboard.Models;
@@ -12,8 +14,11 @@ public partial class SettingsViewModel : ObservableObject
     private readonly ISettingsService _settingsService;
     private readonly IStartupService _startupService;
     private readonly IMediaServerService _mediaServerService;
+    private readonly IUpdateService _updateService;
     private readonly IAlertService _alertService;
     private readonly ISnackbarService _snackbarService;
+
+    private UpdateInfo? _availableUpdate;
 
     // --- Général & Démarrage ---
     [ObservableProperty]
@@ -27,6 +32,40 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _enableWindowsNotifications = true;
+
+    [ObservableProperty]
+    private bool _checkUpdatesOnStartup = true;
+
+    // --- Mises à jour automatiques (GitHub Releases + Inno Setup) ---
+    [ObservableProperty]
+    private bool _isCheckingUpdates;
+
+    [ObservableProperty]
+    private bool _isDownloadingUpdate;
+
+    [ObservableProperty]
+    private double _updateDownloadProgress;
+
+    [ObservableProperty]
+    private string _updateDownloadProgressText = "0 %";
+
+    [ObservableProperty]
+    private bool _isUpdateAvailable;
+
+    [ObservableProperty]
+    private bool _isUpToDate;
+
+    [ObservableProperty]
+    private bool _canDownloadInstaller;
+
+    [ObservableProperty]
+    private string _latestVersionDisplay = string.Empty;
+
+    [ObservableProperty]
+    private string _releaseNotes = string.Empty;
+
+    [ObservableProperty]
+    private string _updateStatusMessage = "Cliquez sur « Vérifier les mises à jour » pour rechercher une nouvelle version sur GitHub Releases.";
 
     // --- Monitoring & Alertes (double pour liaison fluide avec WPF-UI NumberBox) ---
     [ObservableProperty]
@@ -89,18 +128,22 @@ public partial class SettingsViewModel : ObservableObject
 
     public string ConfigDirectoryPath => _settingsService.ConfigDirectoryPath;
 
+    public string CurrentVersionDisplay => $"Version actuelle : v{_updateService.CurrentVersion}";
+
     public event EventHandler<string>? PasswordSyncedFromModel;
 
     public SettingsViewModel(
         ISettingsService settingsService,
         IStartupService startupService,
         IMediaServerService mediaServerService,
+        IUpdateService updateService,
         IAlertService alertService,
         ISnackbarService snackbarService)
     {
         _settingsService = settingsService;
         _startupService = startupService;
         _mediaServerService = mediaServerService;
+        _updateService = updateService;
         _alertService = alertService;
         _snackbarService = snackbarService;
 
@@ -113,6 +156,7 @@ public partial class SettingsViewModel : ObservableObject
         StartMinimizedToTray = settings.StartMinimizedToTray;
         MinimizeToTrayOnClose = settings.MinimizeToTrayOnClose;
         EnableWindowsNotifications = settings.EnableWindowsNotifications;
+        CheckUpdatesOnStartup = settings.CheckUpdatesOnStartup;
 
         DiskWarningThresholdPercent = settings.DiskWarningThresholdPercent;
         CpuGpuTempWarningCelsius = settings.CpuGpuTempWarningCelsius;
@@ -163,6 +207,7 @@ public partial class SettingsViewModel : ObservableObject
             StartMinimizedToTray = StartMinimizedToTray,
             MinimizeToTrayOnClose = MinimizeToTrayOnClose,
             EnableWindowsNotifications = EnableWindowsNotifications,
+            CheckUpdatesOnStartup = CheckUpdatesOnStartup,
             DiskWarningThresholdPercent = (int)Math.Round(DiskWarningThresholdPercent),
             CpuGpuTempWarningCelsius = (int)Math.Round(CpuGpuTempWarningCelsius),
             DiskTempCriticalCelsius = (int)Math.Round(DiskTempCriticalCelsius),
@@ -335,6 +380,167 @@ public partial class SettingsViewModel : ObservableObject
                     $"Test notification #{_testAlertCounter} — Exemple d'alerte critique.",
                     "Maintenance");
                 break;
+        }
+    }
+
+    public void ApplyDiscoveredUpdate(UpdateInfo update)
+    {
+        void Apply()
+        {
+            _availableUpdate = update;
+            IsUpdateAvailable = update.IsUpdateAvailable;
+            IsUpToDate = !update.IsUpdateAvailable && string.IsNullOrWhiteSpace(update.ErrorMessage);
+            CanDownloadInstaller = update.IsUpdateAvailable && update.HasInstallerAsset && !IsDownloadingUpdate;
+
+            if (update.IsUpdateAvailable)
+            {
+                LatestVersionDisplay = $"Nouvelle version disponible : v{update.LatestVersion}";
+                ReleaseNotes = string.IsNullOrWhiteSpace(update.ReleaseNotes)
+                    ? "Aucune note de version détaillée n'a été fournie pour cette release."
+                    : update.ReleaseNotes;
+                UpdateStatusMessage = update.HasInstallerAsset
+                    ? $"Installeur prêt ({update.AssetFileName}). Cliquez sur « Télécharger et installer » pour mettre à jour automatiquement."
+                    : "Nouvelle version publiée sur GitHub (aucun installeur .exe détecté, utilisez « Voir sur GitHub »).";
+            }
+            else if (!string.IsNullOrWhiteSpace(update.ErrorMessage))
+            {
+                LatestVersionDisplay = string.Empty;
+                ReleaseNotes = string.Empty;
+                UpdateStatusMessage = update.ErrorMessage;
+            }
+            else
+            {
+                LatestVersionDisplay = string.Empty;
+                ReleaseNotes = string.Empty;
+                UpdateStatusMessage = $"Votre application est à jour (v{update.CurrentVersion}).";
+            }
+        }
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            Apply();
+        }
+        else
+        {
+            dispatcher.Invoke(Apply);
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingUpdates || IsDownloadingUpdate)
+        {
+            return;
+        }
+
+        IsCheckingUpdates = true;
+        IsUpToDate = false;
+        UpdateStatusMessage = "Recherche de mises à jour sur GitHub Releases...";
+
+        try
+        {
+            var update = await _updateService.CheckForUpdatesAsync();
+            ApplyDiscoveredUpdate(update);
+
+            if (update.IsUpdateAvailable)
+            {
+                _alertService.AddInfo(
+                    $"Mise à jour v{update.LatestVersion} disponible — prête à être téléchargée et installée.",
+                    "Mises à jour");
+            }
+            else if (!string.IsNullOrWhiteSpace(update.ErrorMessage))
+            {
+                _alertService.AddWarning(update.ErrorMessage, "Mises à jour");
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusMessage = $"Erreur lors de la vérification : {ex.Message}";
+            _alertService.AddWarning($"Échec de la vérification des mises à jour : {ex.Message}", "Mises à jour");
+        }
+        finally
+        {
+            IsCheckingUpdates = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadAndInstallUpdateAsync()
+    {
+        if (IsDownloadingUpdate || _availableUpdate is null || !_availableUpdate.IsUpdateAvailable)
+        {
+            return;
+        }
+
+        if (!_availableUpdate.HasInstallerAsset)
+        {
+            OpenReleaseOnGitHub();
+            return;
+        }
+
+        IsDownloadingUpdate = true;
+        CanDownloadInstaller = false;
+        UpdateDownloadProgress = 0;
+        UpdateDownloadProgressText = "0 %";
+        UpdateStatusMessage = $"Téléchargement de {_availableUpdate.AssetFileName} en cours...";
+
+        try
+        {
+            var progress = new Progress<double>(percent =>
+            {
+                UpdateDownloadProgress = percent;
+                UpdateDownloadProgressText = $"{percent:F0} %";
+            });
+
+            _alertService.AddInfo(
+                $"Téléchargement de la mise à jour v{_availableUpdate.LatestVersion} ({_availableUpdate.AssetFileName})...",
+                "Mises à jour");
+
+            await _updateService.DownloadAndInstallUpdateAsync(_availableUpdate, progress);
+        }
+        catch (Exception ex)
+        {
+            IsDownloadingUpdate = false;
+            CanDownloadInstaller = _availableUpdate.HasInstallerAsset;
+            UpdateStatusMessage = $"Échec du téléchargement de la mise à jour : {ex.Message}";
+            _alertService.AddWarning(
+                $"Échec du téléchargement de la mise à jour : {ex.Message}",
+                "Mises à jour");
+            _snackbarService.Show(
+                "Erreur de mise à jour",
+                ex.Message,
+                ControlAppearance.Danger,
+                new SymbolIcon(SymbolRegular.ErrorCircle24),
+                TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [RelayCommand]
+    private void OpenReleaseOnGitHub()
+    {
+        var targetUrl = !string.IsNullOrWhiteSpace(_availableUpdate?.ReleasePageUrl)
+            ? _availableUpdate.ReleasePageUrl
+            : _updateService.RepositoryPageUrl;
+
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = uri.ToString(),
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            _alertService.AddWarning($"Impossible d'ouvrir GitHub : {ex.Message}", "Mises à jour");
         }
     }
 

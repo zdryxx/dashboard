@@ -137,12 +137,27 @@ public partial class MainWindow : FluentWindow
         _viewModel.LogTrayRestored();
     }
 
-    private void ExitApplication()
+    /// <summary>
+    /// Autorise une fermeture complète immédiate (ex. installation de mise à jour Inno Setup).
+    /// </summary>
+    public void PrepareForShutdown()
     {
         _isExplicitExit = true;
         _alertService.WindowsNotificationRequested -= OnWindowsNotificationRequested;
-        _notifyIcon.Visible = false;
-        _notifyIcon.Dispose();
+        try
+        {
+            _notifyIcon.Visible = false;
+            _notifyIcon.Dispose();
+        }
+        catch
+        {
+            // Ignore si l'icône est déjà libérée
+        }
+    }
+
+    private void ExitApplication()
+    {
+        PrepareForShutdown();
         Application.Current.Shutdown();
     }
 

@@ -1,11 +1,15 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
   Activity,
+  ArrowDownToLine,
   BellPlus,
   CheckCircle2,
   ChevronDown,
+  ExternalLink,
   FolderOpen,
+  Loader2,
   Plug,
+  RefreshCw,
   RotateCcw,
   Save,
   Server,
@@ -22,6 +26,13 @@ import {
   simulateMediaConnectionTest,
   validateSettings,
 } from '../utils/alertStore';
+import {
+  CURRENT_APP_VERSION,
+  GITHUB_UPDATE_REPO,
+  INNO_SETUP_ARGUMENTS,
+  UpdateInfo,
+  createSimulatedReleaseUpdate,
+} from '../utils/updateEngine';
 
 interface SettingsPageViewProps {
   settings: DashboardSettings;
@@ -48,7 +59,17 @@ export function SettingsPageView({
     monitoring: true,
     media: true,
     maintenance: true,
+    updates: true,
   });
+  const [installedVersion, setInstalledVersion] = useState<string>(CURRENT_APP_VERSION);
+  const [updateCheckState, setUpdateCheckState] = useState<
+    'idle' | 'checking' | 'available' | 'upToDate' | 'downloading'
+  >('idle');
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<number>(0);
+  const [updateStatusMessage, setUpdateStatusMessage] = useState<string>(
+    'Cliquez sur « Vérifier les mises à jour » pour rechercher une nouvelle version sur GitHub Releases.'
+  );
   const [connectionTest, setConnectionTest] = useState<{
     status: 'idle' | 'testing' | 'ok' | 'warn';
     text: string;
@@ -119,6 +140,76 @@ export function SettingsPageView({
     });
   };
 
+  const handleCheckForUpdates = () => {
+    if (updateCheckState === 'checking' || updateCheckState === 'downloading') return;
+    setUpdateCheckState('checking');
+    setUpdateStatusMessage(`Interrogation de api.github.com/repos/${GITHUB_UPDATE_REPO}/releases/latest...`);
+
+    window.setTimeout(() => {
+      const result = createSimulatedReleaseUpdate(installedVersion);
+      setAvailableUpdate(result);
+      if (result.isUpdateAvailable) {
+        setUpdateCheckState('available');
+        setUpdateStatusMessage(
+          `Installeur prêt (${result.assetFileName}). Cliquez sur « Télécharger et installer » pour lancer Inno Setup.`
+        );
+        onAddAlert(
+          'Info',
+          `Mise à jour v${result.latestVersion} disponible — rendez-vous dans Paramètres pour l'installer.`,
+          'Mises à jour'
+        );
+      } else {
+        setUpdateCheckState('upToDate');
+        setUpdateStatusMessage(`Votre application est à jour (v${result.currentVersion}).`);
+      }
+    }, 450);
+  };
+
+  const handleDownloadAndInstallUpdate = () => {
+    if (!availableUpdate || !availableUpdate.isUpdateAvailable || updateCheckState === 'downloading') {
+      return;
+    }
+
+    setUpdateCheckState('downloading');
+    setDownloadProgress(10);
+    setUpdateStatusMessage(`Téléchargement de ${availableUpdate.assetFileName} dans %TEMP%...`);
+
+    const steps = [28, 52, 76, 94, 100];
+    steps.forEach((pct, index) => {
+      window.setTimeout(() => {
+        setDownloadProgress(pct);
+        if (pct === 100) {
+          const nextVer = availableUpdate.latestVersion;
+          setInstalledVersion(nextVer);
+          setAvailableUpdate({
+            ...availableUpdate,
+            currentVersion: nextVer,
+            isUpdateAvailable: false,
+          });
+          setUpdateCheckState('upToDate');
+          setUpdateStatusMessage(
+            `Votre application est à jour (v${nextVer}) — installeur Inno Setup exécuté (${INNO_SETUP_ARGUMENTS}).`
+          );
+          onAddAlert(
+            'Info',
+            `Installeur ${availableUpdate.assetFileName} lancé (${INNO_SETUP_ARGUMENTS}) puis arrêt propre de MonDashboard.`,
+            'Mises à jour'
+          );
+          setSnackbar({
+            kind: 'success',
+            title: `Mise à jour v${nextVer} installée`,
+            message: `Téléchargement terminé et installeur silencieux Inno Setup déclenché.`,
+          });
+        }
+      }, (index + 1) * 160);
+    });
+  };
+
+  const handleOpenGitHubRelease = () => {
+    const url = availableUpdate?.releasePageUrl || `https://github.com/${GITHUB_UPDATE_REPO}/releases`;
+    onAddAlert('Info', `Ouverture de la release GitHub : ${url}`, 'Mises à jour');
+  };
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const validation = validateSettings(draft);
@@ -177,6 +268,7 @@ export function SettingsPageView({
       StartMinimizedToTray: draft.startMinimizedToTray,
       MinimizeToTrayOnClose: draft.minimizeToTrayOnClose,
       EnableWindowsNotifications: draft.enableWindowsNotifications,
+      CheckUpdatesOnStartup: draft.checkUpdatesOnStartup,
       DiskWarningThresholdPercent: draft.diskWarningThresholdPercent,
       CpuGpuTempWarningCelsius: draft.cpuGpuTempWarningCelsius,
       DiskTempCriticalCelsius: draft.diskTempCriticalCelsius,
@@ -637,6 +729,139 @@ export function SettingsPageView({
                 <pre className="max-h-52 overflow-auto font-mono text-[11px] leading-relaxed text-slate-300">
                   <code>{dpapiJsonPreview}</code>
                 </pre>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      {/* Section 5 : Mises à jour de MonDashboard */}
+      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+        <button
+          type="button"
+          onClick={() => toggleSection('updates')}
+          aria-expanded={openSections.updates}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <RefreshCw className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white">Mises à jour de MonDashboard</h2>
+              <p className="font-mono text-xs text-slate-400" data-testid="current-app-version">
+                Version actuelle : v{installedVersion}
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              openSections.updates ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {openSections.updates ? (
+          <div className="space-y-4 border-t border-white/[0.06] px-5 py-4">
+            <ToggleRow
+              id="opt-check-updates-startup"
+              label="Vérifier automatiquement les mises à jour au démarrage"
+              checked={draft.checkUpdatesOnStartup}
+              onChange={(checked) => setDraft({ ...draft, checkUpdatesOnStartup: checked })}
+            />
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <button
+                type="button"
+                onClick={handleCheckForUpdates}
+                disabled={updateCheckState === 'checking' || updateCheckState === 'downloading'}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.05] px-4 py-2 text-xs font-medium text-white whitespace-nowrap transition-colors hover:bg-white/[0.1] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+              >
+                {updateCheckState === 'checking' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#60CDFF]" aria-hidden="true" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5 text-[#60CDFF]" aria-hidden="true" />
+                )}
+                Vérifier les mises à jour
+              </button>
+
+              <p
+                role="status"
+                data-testid="update-status-message"
+                className={`text-xs ${
+                  updateCheckState === 'upToDate'
+                    ? 'text-emerald-400'
+                    : updateCheckState === 'available' || updateCheckState === 'downloading'
+                      ? 'text-[#60CDFF]'
+                      : 'text-slate-400'
+                }`}
+              >
+                {updateStatusMessage}
+              </p>
+            </div>
+
+            {availableUpdate && (updateCheckState === 'available' || updateCheckState === 'downloading') ? (
+              <div
+                data-testid="update-available-card"
+                className="space-y-3 rounded-lg border border-[#60CDFF]/35 bg-[#0F1722]/70 p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-[#60CDFF]">
+                    Nouvelle version disponible : v{availableUpdate.latestVersion}
+                  </p>
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {availableUpdate.assetFileName}
+                  </span>
+                </div>
+
+                <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-300">
+                  {availableUpdate.releaseNotes}
+                </pre>
+
+                {updateCheckState === 'downloading' ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-300">
+                        Téléchargement de l&apos;installeur Inno Setup...
+                      </span>
+                      <span className="font-mono text-[#60CDFF] tabular-nums">
+                        {downloadProgress} %
+                      </span>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label="Progression du téléchargement de la mise à jour"
+                      aria-valuenow={downloadProgress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]"
+                    >
+                      <div
+                        className="h-full rounded-full bg-[#60CDFF] transition-all duration-150"
+                        style={{ width: `${downloadProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleDownloadAndInstallUpdate}
+                    disabled={updateCheckState === 'downloading'}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#0078D4] px-4 py-2 text-xs font-medium text-white whitespace-nowrap transition-colors hover:bg-[#1084DD] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+                  >
+                    <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden="true" />
+                    Télécharger et installer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenGitHubRelease}
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.1] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                    Voir sur GitHub
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>

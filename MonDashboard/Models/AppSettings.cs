@@ -14,6 +14,8 @@ public sealed class AppSettings
 
     public bool EnableWindowsNotifications { get; set; } = true;
 
+    public bool CheckUpdatesOnStartup { get; set; } = true;
+
     // --- Monitoring & Alertes ---
     public int DiskWarningThresholdPercent { get; set; } = 85;
 
@@ -38,6 +40,7 @@ public sealed class AppSettings
         StartMinimizedToTray = StartMinimizedToTray,
         MinimizeToTrayOnClose = MinimizeToTrayOnClose,
         EnableWindowsNotifications = EnableWindowsNotifications,
+        CheckUpdatesOnStartup = CheckUpdatesOnStartup,
         DiskWarningThresholdPercent = DiskWarningThresholdPercent,
         CpuGpuTempWarningCelsius = CpuGpuTempWarningCelsius,
         DiskTempCriticalCelsius = DiskTempCriticalCelsius,

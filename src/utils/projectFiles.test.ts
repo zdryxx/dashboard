@@ -21,6 +21,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Models/GameItem.cs',
   'MonDashboard/Models/MediaServerModels.cs',
   'MonDashboard/Models/RoutineModels.cs',
+  'MonDashboard/Models/UpdateInfo.cs',
   'MonDashboard/Services/SettingsService.cs',
   'MonDashboard/Services/StartupService.cs',
   'MonDashboard/Services/AlertService.cs',
@@ -29,6 +30,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Services/AppsAndGamesService.cs',
   'MonDashboard/Services/MediaServerService.cs',
   'MonDashboard/Services/RoutineService.cs',
+  'MonDashboard/Services/UpdateService.cs',
   'MonDashboard/ViewModels/MainViewModel.cs',
   'MonDashboard/ViewModels/OverviewViewModel.cs',
   'MonDashboard/ViewModels/AppsViewModel.cs',
@@ -47,7 +49,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Views/SettingsPage.xaml.cs',
 ];
 
-test('all 41 MonDashboard Étapes 1–6 files exist and are non-empty', () => {
+test('all 43 MonDashboard Étapes 1–9 files exist and are non-empty', () => {
   for (const relativePath of EXPECTED_FILES) {
     const absolutePath = path.resolve(process.cwd(), relativePath);
     assert.ok(fs.existsSync(absolutePath), `Missing required file: ${relativePath}`);
@@ -160,4 +162,45 @@ test('Étape 8 improvements: auto-scan GitHub/portable apps, single + button, an
   assert.ok(overviewVmCs.includes('YToolTipLabelFormatter = point => NetworkService.FormatSpeed(point.Coordinate.PrimaryValue)'));
   assert.ok(overviewVmCs.includes('DownloadText = NetworkService.FormatSpeed(metrics.DownloadMbps);'));
   assert.ok(overviewVmCs.includes('UploadText = NetworkService.FormatSpeed(metrics.UploadMbps);'));
+});
+
+test('Étape 9 auto-update: UpdateInfo, UpdateService (GitHub Releases + Inno Setup), startup check, and Settings card', () => {
+  const updateInfoCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/UpdateInfo.cs'), 'utf-8');
+  for (const prop of [
+    'CurrentVersion',
+    'LatestVersion',
+    'ReleaseNotes',
+    'DownloadUrl',
+    'AssetFileName',
+    'ReleasePageUrl',
+    'IsUpdateAvailable',
+  ]) {
+    assert.ok(updateInfoCs.includes(prop), `UpdateInfo.cs missing ${prop}`);
+  }
+
+  const updateServiceCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/UpdateService.cs'), 'utf-8');
+  assert.ok(updateServiceCs.includes('private const string GitHubRepo = "zdryxx/dashboard";'));
+  assert.ok(updateServiceCs.includes('Assembly.GetExecutingAssembly().GetName().Version'));
+  assert.ok(updateServiceCs.includes('https://api.github.com/repos/{GitHubRepo}/releases/latest'));
+  assert.ok(updateServiceCs.includes('User-Agent'));
+  assert.ok(updateServiceCs.includes('Version.TryParse'));
+  assert.ok(updateServiceCs.includes('DownloadAndInstallUpdateAsync'));
+  assert.ok(updateServiceCs.includes('/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS'));
+  assert.ok(updateServiceCs.includes('Application.Current.Shutdown()'));
+
+  const appSettingsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/AppSettings.cs'), 'utf-8');
+  assert.ok(appSettingsCs.includes('public bool CheckUpdatesOnStartup { get; set; } = true;'));
+
+  const appCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/App.xaml.cs'), 'utf-8');
+  assert.ok(appCs.includes('AddSingleton<IUpdateService, UpdateService>()'));
+  assert.ok(appCs.includes('CheckUpdatesOnStartup'));
+  assert.ok(appCs.includes('TimeSpan.FromSeconds(5)'));
+
+  const settingsXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/SettingsPage.xaml'), 'utf-8');
+  assert.ok(settingsXaml.includes('Mises à jour de MonDashboard'));
+  assert.ok(settingsXaml.includes('Vérifier automatiquement les mises à jour au démarrage'));
+  assert.ok(settingsXaml.includes('Vérifier les mises à jour'));
+  assert.ok(settingsXaml.includes('Télécharger et installer'));
+  assert.ok(settingsXaml.includes('Voir sur GitHub'));
+  assert.ok(settingsXaml.includes('UpdateDownloadProgress'));
 });
