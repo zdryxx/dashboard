@@ -1,8 +1,35 @@
+# Template Web / AI Studio (Node / Vite)
 node_modules/
 build/
 dist/
 coverage/
-.DS_Store
-*.log
 .env*
 !.env.example
+
+# Builds .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+*.pdb
+*.log
+
+# Installeurs et binaires compilés (à publier uniquement dans GitHub Releases)
+InstallerOutput/
+BuildFinal/
+*.exe
+*.msi
+
+# Fichiers de configuration locale / sensibles (%AppData%\MonDashboard)
+settings.json
+monitors.json
+custom_apps.json
+crash.log
+
+# Fichiers système
+.DS_Store
+Thumbs.db
