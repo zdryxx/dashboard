@@ -10,13 +10,11 @@ import {
   countAlertsByLevel,
   createAlert,
   filterAlerts,
-  formatDpapiPreview,
   formatTimestamp,
   normalizeAppearanceSettings,
   removeAlertFromList,
   resolveEffectiveTheme,
   resolveStartupTab,
-  simulateMediaConnectionTest,
   validateSettings,
 } from './alertStore';
 
@@ -73,60 +71,25 @@ test('buildCyclingTestAlertPayload cycles Info -> Warning -> Critical', () => {
   assert.equal(buildCyclingTestAlertPayload(4).level, 'Info');
 });
 
-test('validateSettings defaults to disabled Media Server with empty fields and enforces IPv4/MAC when enabled', () => {
-  assert.equal(DEFAULT_SETTINGS.enableMediaServer, false);
-  assert.equal(DEFAULT_SETTINGS.mediaServerIp, '');
-  assert.equal(DEFAULT_SETTINGS.mediaServerMac, '');
+test('validateSettings validates default Supervision settings and rejects out-of-range thresholds', () => {
+  assert.equal(DEFAULT_SETTINGS.uptimeCheckIntervalSeconds, 30);
+  assert.equal(DEFAULT_SETTINGS.notifyOnMonitorDown, true);
   assert.equal(validateSettings(DEFAULT_SETTINGS).valid, true);
 
-  // When enabled, IP & MAC become mandatory
-  assert.equal(validateSettings({ ...DEFAULT_SETTINGS, enableMediaServer: true }).valid, false);
-  assert.equal(
-    validateSettings({
-      ...DEFAULT_SETTINGS,
-      enableMediaServer: true,
-      mediaServerIp: '192.168.1.50',
-      mediaServerMac: 'AA:BB:CC:DD:EE:FF',
-    }).valid,
-    true
-  );
-
-  // Invalid values rejected
-  assert.equal(validateSettings({ ...DEFAULT_SETTINGS, mediaServerIp: '999.1.1.1' }).valid, false);
-  assert.equal(validateSettings({ ...DEFAULT_SETTINGS, mediaServerMac: 'INVALID' }).valid, false);
   assert.equal(validateSettings({ ...DEFAULT_SETTINGS, pingTargetHost: '   ' }).valid, false);
   assert.equal(validateSettings({ ...DEFAULT_SETTINGS, diskWarningThresholdPercent: 100 }).valid, false);
   assert.equal(validateSettings({ ...DEFAULT_SETTINGS, cpuGpuTempWarningCelsius: 120 }).valid, false);
   assert.equal(validateSettings({ ...DEFAULT_SETTINGS, diskTempCriticalCelsius: 30 }).valid, false);
   assert.equal(validateSettings({ ...DEFAULT_SETTINGS, hardwareRefreshSeconds: 0 }).valid, false);
-  assert.equal(validateSettings({ ...DEFAULT_SETTINGS, mediaRefreshSeconds: 2 }).valid, false);
+  assert.equal(validateSettings({ ...DEFAULT_SETTINGS, uptimeCheckIntervalSeconds: 2 }).valid, false);
+  assert.equal(validateSettings({ ...DEFAULT_SETTINGS, uptimeCheckIntervalSeconds: 600 }).valid, false);
 });
 
-test('buildSchtasksCommand, formatDpapiPreview, and simulateMediaConnectionTest work accurately', () => {
+test('buildSchtasksCommand generates scheduled task commands for admin startup', () => {
   assert.ok(buildSchtasksCommand(true, true).includes('/SC ONLOGON /RL HIGHEST /F'));
   assert.ok(buildSchtasksCommand(true, true).includes('--minimized'));
   assert.ok(!buildSchtasksCommand(true, false).includes('--minimized'));
   assert.ok(buildSchtasksCommand(false, false).includes('/Delete'));
-
-  assert.equal(formatDpapiPreview(''), '');
-  assert.ok(formatDpapiPreview('MySecretPass').startsWith('dpapi:'));
-  assert.ok(!formatDpapiPreview('MySecretPass').includes('MySecretPass'));
-
-  const configuredMedia = {
-    ...DEFAULT_SETTINGS,
-    enableMediaServer: true,
-    mediaServerIp: '192.168.1.50',
-    mediaServerMac: 'AA:BB:CC:DD:EE:FF',
-    sshUsername: 'Administrateur',
-  };
-
-  const missingPass = simulateMediaConnectionTest(configuredMedia);
-  assert.equal(missingPass.pingSuccess, true);
-  assert.equal(missingPass.sshSuccess, false);
-
-  const fullOk = simulateMediaConnectionTest({ ...configuredMedia, sshPassword: 'secret' });
-  assert.equal(fullOk.pingSuccess, true);
-  assert.equal(fullOk.sshSuccess, true);
 });
 
 test('AppearanceSettings normalization, VisualStyle, 8 accent swatches, theme resolution, and startupPage routing work accurately', () => {
@@ -170,9 +133,14 @@ test('AppearanceSettings normalization, VisualStyle, 8 accent swatches, theme re
   assert.equal(futuristic.enableSmoothAnimations, true);
   assert.equal(futuristic.accentColorHex, '#10B981');
 
+  const legacySupervision = normalizeAppearanceSettings({
+    startupPage: 'MediaServer' as never,
+  });
+  assert.equal(legacySupervision.startupPage, 'Supervision');
+
   assert.equal(resolveStartupTab('Overview'), 'overview');
   assert.equal(resolveStartupTab('Apps'), 'apps');
-  assert.equal(resolveStartupTab('MediaServer'), 'media');
+  assert.equal(resolveStartupTab('Supervision'), 'media');
   assert.equal(resolveStartupTab('Routines'), 'routines');
 
   assert.equal(resolveEffectiveTheme('Dark', false), 'dark');

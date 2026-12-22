@@ -1,6 +1,6 @@
 #define MyAppName "MonDashboard"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.0"
+  #define MyAppVersion "1.3.0"
 #endif
 #define MyAppPublisher "zdryxx"
 #define MyAppURL "https://github.com/zdryxx/dashboard"

@@ -49,7 +49,7 @@ public partial class App : Application
         services.AddSingleton<IHardwareService, HardwareService>();
         services.AddSingleton<INetworkService, NetworkService>();
         services.AddSingleton<IAppsAndGamesService, AppsAndGamesService>();
-        services.AddSingleton<IMediaServerService, MediaServerService>();
+        services.AddSingleton<IUptimeService, UptimeService>();
         services.AddSingleton<IRoutineService, RoutineService>();
         services.AddSingleton<IUpdateService, UpdateService>();
         services.AddSingleton<IThemeService, ThemeService>();
@@ -92,17 +92,18 @@ public partial class App : Application
 
         var hardwareService = Services.GetRequiredService<IHardwareService>();
         var networkService = Services.GetRequiredService<INetworkService>();
-        var mediaServerService = Services.GetRequiredService<IMediaServerService>();
+        var uptimeService = Services.GetRequiredService<IUptimeService>();
         hardwareService.Start();
         networkService.Start();
-        mediaServerService.Start();
+        uptimeService.Start();
 
-        var mediaSummary = mediaServerService.IsMonitoringEnabled
-            ? $"Serveur Média PC 2 ({settings.MediaRefreshSeconds} s)"
-            : "Serveur Média PC 2 (désactivé)";
+        var monitorCount = uptimeService.GetMonitors().Count;
+        var uptimeSummary = monitorCount > 0
+            ? $"Supervision ({monitorCount} cible(s), {settings.UptimeCheckIntervalSeconds} s)"
+            : "Supervision (aucune cible configurée)";
 
         alertService.AddInfo(
-            $"Surveillance démarrée : Matériel ({settings.HardwareRefreshSeconds} s), Réseau (Ping {settings.PingTargetHost}), {mediaSummary}.",
+            $"Surveillance démarrée : Matériel ({settings.HardwareRefreshSeconds} s), Réseau (Ping {settings.PingTargetHost}), {uptimeSummary}.",
             "Télémétrie");
 
         var themeService = Services.GetRequiredService<IThemeService>();
@@ -182,9 +183,9 @@ public partial class App : Application
         networkService?.Stop();
         networkService?.Dispose();
 
-        var mediaServerService = Services.GetService<IMediaServerService>();
-        mediaServerService?.Stop();
-        mediaServerService?.Dispose();
+        var uptimeService = Services.GetService<IUptimeService>();
+        uptimeService?.Stop();
+        uptimeService?.Dispose();
 
         Services.GetService<IRoutineService>()?.Dispose();
         Services.GetService<IUpdateService>()?.Dispose();

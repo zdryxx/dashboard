@@ -37,7 +37,6 @@ public partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settingsService;
     private readonly IStartupService _startupService;
-    private readonly IMediaServerService _mediaServerService;
     private readonly IUpdateService _updateService;
     private readonly IThemeService _themeService;
     private readonly IAlertService _alertService;
@@ -65,7 +64,7 @@ public partial class SettingsViewModel : ObservableObject
     [
         new("Overview", "Accueil"),
         new("Apps", "Logiciels & Jeux"),
-        new("MediaServer", "Serveur Média"),
+        new("Supervision", "Supervision"),
         new("Routines", "Routines")
     ];
 
@@ -200,59 +199,25 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private double _hardwareRefreshSeconds = 2;
 
+    // --- Supervision (Uptime Kuma léger) ---
     [ObservableProperty]
-    private double _mediaRefreshSeconds = 15;
-
-    // --- Serveur Média (PC 2) ---
-    [ObservableProperty]
-    private bool _enableMediaServer;
+    private double _uptimeCheckIntervalSeconds = 30;
 
     [ObservableProperty]
-    private string _mediaServerIp = string.Empty;
-
-    [ObservableProperty]
-    private string _mediaServerMac = string.Empty;
-
-    [ObservableProperty]
-    private string _mediaAppUrl = string.Empty;
-
-    [ObservableProperty]
-    private string _mediaApiKey = string.Empty;
-
-    [ObservableProperty]
-    private string _sshUsername = string.Empty;
-
-    [ObservableProperty]
-    private string _sshPassword = string.Empty;
-
-    [ObservableProperty]
-    private string _videoServiceName = string.Empty;
-
-    [ObservableProperty]
-    private string _moviesFolderPath = string.Empty;
+    private bool _notifyOnMonitorDown = true;
 
     private int _testAlertCounter;
 
-    // --- Test connexion & État ---
     [ObservableProperty]
-    private bool _isTestingConnection;
-
-    [ObservableProperty]
-    private string _connectionTestResult = "Cliquez sur « Tester la connexion » pour vérifier le ping et l'accès OpenSSH du PC 2.";
-
-    [ObservableProperty]
-    private string _validationFeedback = "Paramètres chargés depuis %AppData%\\MonDashboard\\settings.json (secrets protégés par DPAPI).";
+    private string _validationFeedback = "Paramètres chargés depuis %AppData%\\MonDashboard\\settings.json.";
 
     public string ConfigDirectoryPath => _settingsService.ConfigDirectoryPath;
 
     public string CurrentVersionDisplay => $"Version actuelle : v{_updateService.CurrentVersion}";
 
-    public event EventHandler<string>? PasswordSyncedFromModel;
-
     public SettingsViewModel(
         ISettingsService settingsService,
         IStartupService startupService,
-        IMediaServerService mediaServerService,
         IUpdateService updateService,
         IThemeService themeService,
         IAlertService alertService,
@@ -260,7 +225,6 @@ public partial class SettingsViewModel : ObservableObject
     {
         _settingsService = settingsService;
         _startupService = startupService;
-        _mediaServerService = mediaServerService;
         _updateService = updateService;
         _themeService = themeService;
         _alertService = alertService;
@@ -302,19 +266,9 @@ public partial class SettingsViewModel : ObservableObject
             DiskTempCriticalCelsius = settings.DiskTempCriticalCelsius;
             PingTargetHost = settings.PingTargetHost;
             HardwareRefreshSeconds = settings.HardwareRefreshSeconds;
-            MediaRefreshSeconds = settings.MediaRefreshSeconds;
 
-            EnableMediaServer = settings.EnableMediaServer;
-            MediaServerIp = settings.MediaServer.IpAddress;
-            MediaServerMac = settings.MediaServer.MacAddress;
-            MediaAppUrl = settings.MediaServer.MediaAppUrl;
-            MediaApiKey = settings.MediaServer.MediaApiKey;
-            SshUsername = settings.MediaServer.SshUsername;
-            SshPassword = settings.MediaServer.SshPassword;
-            VideoServiceName = settings.MediaServer.VideoServiceName;
-            MoviesFolderPath = settings.MediaServer.MoviesFolderPath;
-
-            PasswordSyncedFromModel?.Invoke(this, SshPassword);
+            UptimeCheckIntervalSeconds = settings.UptimeCheckIntervalSeconds;
+            NotifyOnMonitorDown = settings.NotifyOnMonitorDown;
         }
         finally
         {
@@ -450,20 +404,6 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        if (EnableMediaServer && (string.IsNullOrWhiteSpace(MediaServerIp) || string.IsNullOrWhiteSpace(MediaServerMac)))
-        {
-            ShowValidationError("L'adresse IP et l'adresse MAC du Serveur Média sont obligatoires lorsque la surveillance est activée.");
-            return;
-        }
-
-        if (!string.IsNullOrWhiteSpace(MediaAppUrl) &&
-            (!Uri.TryCreate(MediaAppUrl.Trim(), UriKind.Absolute, out var uri) ||
-             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
-        {
-            ShowValidationError("L'URL de l'application média doit commencer par http:// ou https://.");
-            return;
-        }
-
         var updated = new AppSettings
         {
             Appearance = BuildDraftAppearance(),
@@ -477,19 +417,8 @@ public partial class SettingsViewModel : ObservableObject
             DiskTempCriticalCelsius = (int)Math.Round(DiskTempCriticalCelsius),
             PingTargetHost = PingTargetHost.Trim(),
             HardwareRefreshSeconds = (int)Math.Round(HardwareRefreshSeconds),
-            MediaRefreshSeconds = (int)Math.Round(MediaRefreshSeconds),
-            EnableMediaServer = EnableMediaServer,
-            MediaServer = new MediaServerConfig
-            {
-                IpAddress = MediaServerIp.Trim(),
-                MacAddress = MediaServerMac.Trim().ToUpperInvariant(),
-                MediaAppUrl = MediaAppUrl.Trim(),
-                MediaApiKey = MediaApiKey.Trim(),
-                SshUsername = SshUsername.Trim(),
-                SshPassword = SshPassword,
-                VideoServiceName = VideoServiceName.Trim(),
-                MoviesFolderPath = MoviesFolderPath.Trim()
-            }
+            UptimeCheckIntervalSeconds = (int)Math.Round(UptimeCheckIntervalSeconds),
+            NotifyOnMonitorDown = NotifyOnMonitorDown
         };
 
         updated.Normalize();
@@ -504,15 +433,11 @@ public partial class SettingsViewModel : ObservableObject
 
         var now = DateTime.Now.ToString("HH:mm:ss");
         ValidationFeedback = startupOk
-            ? $"Paramètres enregistrés à {now} (secrets chiffrés DPAPI). {startupMessage}"
+            ? $"Paramètres enregistrés à {now}. {startupMessage}"
             : $"Paramètres enregistrés à {now}, avertissement démarrage Windows : {startupMessage}";
 
-        var pc2Summary = updated.EnableMediaServer
-            ? $"PC 2 : {updated.MediaServer.IpAddress}"
-            : "PC 2 : désactivé";
-
         _alertService.AddInfo(
-            $"Paramètres enregistrés (Ping : {updated.PingTargetHost}, Disque > {updated.DiskWarningThresholdPercent} %, CPU/GPU > {updated.CpuGpuTempWarningCelsius} °C, {pc2Summary}).",
+            $"Paramètres enregistrés (Ping : {updated.PingTargetHost}, Disque > {updated.DiskWarningThresholdPercent} %, CPU/GPU > {updated.CpuGpuTempWarningCelsius} °C, Supervision : {updated.UptimeCheckIntervalSeconds} s).",
             "Paramètres");
 
         if (!startupOk)
@@ -528,67 +453,6 @@ public partial class SettingsViewModel : ObservableObject
             startupOk ? ControlAppearance.Success : ControlAppearance.Caution,
             new SymbolIcon(startupOk ? SymbolRegular.CheckmarkCircle24 : SymbolRegular.Warning24),
             TimeSpan.FromSeconds(4));
-    }
-
-    [RelayCommand]
-    private async Task TestConnectionAsync()
-    {
-        if (IsTestingConnection)
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(MediaServerIp))
-        {
-            ConnectionTestResult = "Renseignez d'abord l'adresse IP du PC 2.";
-            return;
-        }
-
-        IsTestingConnection = true;
-        ConnectionTestResult = $"Test Ping + OpenSSH vers {MediaServerIp.Trim()} en cours...";
-
-        try
-        {
-            var draftConfig = new MediaServerConfig
-            {
-                IpAddress = MediaServerIp.Trim(),
-                MacAddress = MediaServerMac.Trim(),
-                MediaAppUrl = MediaAppUrl.Trim(),
-                MediaApiKey = MediaApiKey.Trim(),
-                SshUsername = SshUsername.Trim(),
-                SshPassword = SshPassword,
-                VideoServiceName = VideoServiceName.Trim(),
-                MoviesFolderPath = MoviesFolderPath.Trim()
-            };
-
-            var result = await _mediaServerService.TestConnectionAsync(draftConfig);
-            ConnectionTestResult = result.Summary;
-
-            if (result.PingSuccess && result.SshSuccess)
-            {
-                _alertService.AddInfo(result.Summary, "Serveur Média");
-                _snackbarService.Show(
-                    "Connexion PC 2 validée",
-                    result.Summary,
-                    ControlAppearance.Success,
-                    new SymbolIcon(SymbolRegular.CheckmarkCircle24),
-                    TimeSpan.FromSeconds(4));
-            }
-            else
-            {
-                _alertService.AddWarning(result.Summary, "Serveur Média");
-                _snackbarService.Show(
-                    "Test de connexion incomplet",
-                    result.Summary,
-                    ControlAppearance.Caution,
-                    new SymbolIcon(SymbolRegular.Warning24),
-                    TimeSpan.FromSeconds(5));
-            }
-        }
-        finally
-        {
-            IsTestingConnection = false;
-        }
     }
 
     [RelayCommand]

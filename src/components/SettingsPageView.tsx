@@ -11,11 +11,9 @@ import {
   LayoutGrid,
   Loader2,
   Palette,
-  Plug,
   RefreshCw,
   RotateCcw,
   Save,
-  Server,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -32,9 +30,7 @@ import {
   ThemeMode,
   VisualStyle,
   buildSchtasksCommand,
-  formatDpapiPreview,
   normalizeAppearanceSettings,
-  simulateMediaConnectionTest,
   validateSettings,
 } from '../utils/alertStore';
 import {
@@ -76,7 +72,7 @@ export function SettingsPageView({
     appearance: true,
     general: true,
     monitoring: true,
-    media: true,
+    supervision: true,
     maintenance: true,
     updates: true,
   });
@@ -89,17 +85,10 @@ export function SettingsPageView({
   const [updateStatusMessage, setUpdateStatusMessage] = useState<string>(
     'Cliquez sur « Vérifier les mises à jour » pour rechercher une nouvelle version sur GitHub Releases.'
   );
-  const [connectionTest, setConnectionTest] = useState<{
-    status: 'idle' | 'testing' | 'ok' | 'warn';
-    text: string;
-  }>({
-    status: 'idle',
-    text: "Cliquez sur « Tester la connexion » pour vérifier le ping et l'accès OpenSSH du PC 2.",
-  });
   const [showConfigPreview, setShowConfigPreview] = useState(false);
   const [snackbar, setSnackbar] = useState<SnackbarNotice | null>(null);
   const [validationText, setValidationText] = useState(
-    'Configuration chargée depuis %AppData%\\MonDashboard\\settings.json (secrets chiffrés DPAPI).'
+    'Configuration chargée depuis %AppData%\\MonDashboard\\settings.json.'
   );
 
   useEffect(() => {
@@ -131,33 +120,11 @@ export function SettingsPageView({
     onLiveAppearanceChange(normalizeAppearanceSettings(merged));
   };
 
-  const handleTestConnection = () => {
-    setConnectionTest({
-      status: 'testing',
-      text: `Test Ping + OpenSSH vers ${draft.mediaServerIp.trim() || 'PC 2'} en cours...`,
-    });
-
-    window.setTimeout(() => {
-      const result = simulateMediaConnectionTest(draft);
-      const ok = result.pingSuccess && result.sshSuccess;
-      setConnectionTest({
-        status: ok ? 'ok' : 'warn',
-        text: result.summary,
-      });
-      onAddAlert(ok ? 'Info' : 'Warning', result.summary, 'Serveur Média');
-      setSnackbar({
-        kind: ok ? 'success' : 'warning',
-        title: ok ? 'Connexion PC 2 validée' : 'Test de connexion incomplet',
-        message: result.summary,
-      });
-    }, 320);
-  };
-
   const handleOpenConfigFolder = () => {
     setShowConfigPreview((prev) => !prev);
     onAddAlert(
       'Info',
-      'Dossier de configuration ouvert : %AppData%\\MonDashboard (settings.json + DPAPI).',
+      'Dossier de configuration ouvert : %AppData%\\MonDashboard (settings.json + monitors.json).',
       'Paramètres'
     );
   };
@@ -264,13 +231,6 @@ export function SettingsPageView({
       ...draft,
       appearance: normalizeAppearanceSettings(draft.appearance),
       pingTargetHost: draft.pingTargetHost.trim(),
-      mediaServerIp: draft.mediaServerIp.trim(),
-      mediaServerMac: draft.mediaServerMac.trim().toUpperCase(),
-      mediaAppUrl: draft.mediaAppUrl.trim(),
-      mediaApiKey: draft.mediaApiKey.trim(),
-      sshUsername: draft.sshUsername.trim(),
-      videoServiceName: draft.videoServiceName.trim(),
-      moviesFolderPath: draft.moviesFolderPath.trim(),
     };
 
     setDraft(cleaned);
@@ -282,14 +242,10 @@ export function SettingsPageView({
       ? `Tâche planifiée Admin activée (${cleaned.startMinimizedToTray ? '--minimized' : 'fenêtre visible'}).`
       : 'Démarrage automatique Windows désactivé.';
 
-    const pc2Summary = cleaned.enableMediaServer
-      ? `PC 2 : ${cleaned.mediaServerIp}`
-      : 'PC 2 : désactivé';
-
-    setValidationText(`Paramètres enregistrés à ${hhmmss} (DPAPI). ${startupNote}`);
+    setValidationText(`Paramètres enregistrés à ${hhmmss}. ${startupNote}`);
     onAddAlert(
       'Info',
-      `Paramètres enregistrés (Ping : ${cleaned.pingTargetHost}, Disque > ${cleaned.diskWarningThresholdPercent} %, CPU/GPU > ${cleaned.cpuGpuTempWarningCelsius} °C, ${pc2Summary}).`,
+      `Paramètres enregistrés (Ping : ${cleaned.pingTargetHost}, Disque > ${cleaned.diskWarningThresholdPercent} %, CPU/GPU > ${cleaned.cpuGpuTempWarningCelsius} °C, Supervision : ${cleaned.uptimeCheckIntervalSeconds} s).`,
       'Paramètres'
     );
     setSnackbar({
@@ -299,7 +255,7 @@ export function SettingsPageView({
     });
   };
 
-  const dpapiJsonPreview = JSON.stringify(
+  const configJsonPreview = JSON.stringify(
     {
       Appearance: {
         VisualStyle: draft.appearance.visualStyle,
@@ -328,18 +284,8 @@ export function SettingsPageView({
       DiskTempCriticalCelsius: draft.diskTempCriticalCelsius,
       PingTargetHost: draft.pingTargetHost,
       HardwareRefreshSeconds: draft.hardwareRefreshSeconds,
-      MediaRefreshSeconds: draft.mediaRefreshSeconds,
-      EnableMediaServer: draft.enableMediaServer,
-      MediaServer: {
-        IpAddress: draft.mediaServerIp,
-        MacAddress: draft.mediaServerMac,
-        MediaAppUrl: draft.mediaAppUrl,
-        MediaApiKey: formatDpapiPreview(draft.mediaApiKey),
-        SshUsername: draft.sshUsername,
-        SshPassword: formatDpapiPreview(draft.sshPassword),
-        VideoServiceName: draft.videoServiceName,
-        MoviesFolderPath: draft.moviesFolderPath,
-      },
+      UptimeCheckIntervalSeconds: draft.uptimeCheckIntervalSeconds,
+      NotifyOnMonitorDown: draft.notifyOnMonitorDown,
     },
     null,
     2
@@ -350,7 +296,7 @@ export function SettingsPageView({
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-white">Paramètres</h1>
         <p className="text-sm text-slate-400">
-          Personnalisation visuelle en temps réel, configuration centralisée (JSON + DPAPI), démarrage Windows et Serveur Média.
+          Personnalisation visuelle en temps réel, configuration centralisée (JSON), démarrage Windows et Supervision.
         </p>
       </header>
 
@@ -541,7 +487,7 @@ export function SettingsPageView({
                 >
                   <option value="Overview">Accueil</option>
                   <option value="Apps">Logiciels &amp; Jeux</option>
-                  <option value="MediaServer">Serveur Média</option>
+                  <option value="Supervision">Supervision</option>
                   <option value="Routines">Routines</option>
                 </select>
               </div>
@@ -732,7 +678,7 @@ export function SettingsPageView({
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-white">Monitoring &amp; Seuils d&apos;alerte</h2>
               <p className="text-xs text-slate-400">
-                Appliqués immédiatement à HardwareService, NetworkService et MediaServerService sans redémarrer.
+                Appliqués immédiatement à HardwareService et NetworkService sans redémarrer.
               </p>
             </div>
           </div>
@@ -828,197 +774,66 @@ export function SettingsPageView({
               />
             </div>
 
-            <div>
-              <label htmlFor="refresh-media" className="block text-xs font-medium text-slate-300">
-                Intervalle Serveur Média (secondes)
-              </label>
-              <input
-                id="refresh-media"
-                type="number"
-                min={5}
-                max={120}
-                value={draft.mediaRefreshSeconds}
-                onChange={(e) =>
-                  setDraft({ ...draft, mediaRefreshSeconds: Number(e.target.value) })
-                }
-                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 font-mono text-sm text-white focus:border-[#60CDFF] focus:outline-none"
-              />
-            </div>
           </div>
         ) : null}
       </section>
 
-      {/* Section 3 : Serveur Média (PC 2) */}
-      <section className="hud-card overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+      {/* Section 3 : Supervision (Uptime) */}
+      <section
+        data-testid="settings-supervision-section"
+        className="hud-card overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]"
+      >
         <button
           type="button"
-          onClick={() => toggleSection('media')}
-          aria-expanded={openSections.media}
+          onClick={() => toggleSection('supervision')}
+          aria-expanded={openSections.supervision}
           className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <Server className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
+            <Activity className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-white">Serveur Média (PC 2)</h2>
+              <h2 className="text-sm font-semibold text-white">Supervision (Uptime)</h2>
               <p className="text-xs text-slate-400">
-                Réseau local, Wake-on-LAN, API média et OpenSSH (identifiants chiffrés via Windows DPAPI).
+                Fréquence de vérification et alertes automatiques des cibles surveillées (HTTP, /api/health, Ping, TCP).
               </p>
             </div>
           </div>
           <ChevronDown
             className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
-              openSections.media ? 'rotate-180' : ''
+              openSections.supervision ? 'rotate-180' : ''
             }`}
             aria-hidden="true"
           />
         </button>
 
-        {openSections.media ? (
+        {openSections.supervision ? (
           <div className="space-y-4 border-t border-white/[0.06] px-5 py-4">
+            <div className="max-w-xs">
+              <label
+                htmlFor="uptime-check-interval"
+                className="block text-xs font-medium text-slate-300"
+              >
+                Intervalle de vérification par défaut (secondes)
+              </label>
+              <input
+                id="uptime-check-interval"
+                type="number"
+                min={5}
+                max={300}
+                value={draft.uptimeCheckIntervalSeconds}
+                onChange={(e) =>
+                  setDraft({ ...draft, uptimeCheckIntervalSeconds: Number(e.target.value) })
+                }
+                className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 font-mono text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+              />
+            </div>
+
             <ToggleRow
-              id="opt-enable-media-server"
-              label="Activer la surveillance d'un serveur média distant"
-              checked={draft.enableMediaServer}
-              onChange={(checked) => setDraft({ ...draft, enableMediaServer: checked })}
+              id="opt-notify-monitor-down"
+              label="Alerter en cas de coupure ou dégradation d'un service"
+              checked={draft.notifyOnMonitorDown}
+              onChange={(checked) => setDraft({ ...draft, notifyOnMonitorDown: checked })}
             />
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
-                <label htmlFor="media-server-ip" className="block text-xs font-medium text-slate-300">
-                  Adresse IP du serveur média
-                </label>
-                <input
-                  id="media-server-ip"
-                  type="text"
-                  value={draft.mediaServerIp}
-                  onChange={(e) => setDraft({ ...draft, mediaServerIp: e.target.value })}
-                  placeholder="ex. 192.168.1.50"
-                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="media-server-mac" className="block text-xs font-medium text-slate-300">
-                  Adresse MAC (Wake-on-LAN)
-                </label>
-                <input
-                  id="media-server-mac"
-                  type="text"
-                  value={draft.mediaServerMac}
-                  onChange={(e) => setDraft({ ...draft, mediaServerMac: e.target.value })}
-                  placeholder="ex. AA:BB:CC:DD:EE:FF"
-                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="media-app-url" className="block text-xs font-medium text-slate-300">
-                  URL de l&apos;application média
-                </label>
-                <input
-                  id="media-app-url"
-                  type="url"
-                  value={draft.mediaAppUrl}
-                  onChange={(e) => setDraft({ ...draft, mediaAppUrl: e.target.value })}
-                  placeholder="ex. http://192.168.1.50:8096"
-                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="media-api-key" className="block text-xs font-medium text-slate-300">
-                  Clé API Média (chiffrée DPAPI, optionnelle)
-                </label>
-                <input
-                  id="media-api-key"
-                  type="password"
-                  value={draft.mediaApiKey}
-                  onChange={(e) => setDraft({ ...draft, mediaApiKey: e.target.value })}
-                  placeholder="Clé API optionnelle"
-                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="ssh-username" className="block text-xs font-medium text-slate-300">
-                  Utilisateur SSH (OpenSSH PC 2)
-                </label>
-                <input
-                  id="ssh-username"
-                  type="text"
-                  value={draft.sshUsername}
-                  onChange={(e) => setDraft({ ...draft, sshUsername: e.target.value })}
-                  placeholder="ex. Administrateur"
-                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="ssh-password" className="block text-xs font-medium text-slate-300">
-                  Mot de passe SSH (chiffré DPAPI)
-                </label>
-                <input
-                  id="ssh-password"
-                  type="password"
-                  value={draft.sshPassword}
-                  onChange={(e) => setDraft({ ...draft, sshPassword: e.target.value })}
-                  placeholder="Mot de passe OpenSSH"
-                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="video-service-name" className="block text-xs font-medium text-slate-300">
-                  Service Windows ou processus vidéo
-                </label>
-                <input
-                  id="video-service-name"
-                  type="text"
-                  value={draft.videoServiceName}
-                  onChange={(e) => setDraft({ ...draft, videoServiceName: e.target.value })}
-                  placeholder="ex. JellyfinServer"
-                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="movies-folder-path" className="block text-xs font-medium text-slate-300">
-                  Dossier films PC 2 (fallback SSH)
-                </label>
-                <input
-                  id="movies-folder-path"
-                  type="text"
-                  value={draft.moviesFolderPath}
-                  onChange={(e) => setDraft({ ...draft, moviesFolderPath: e.target.value })}
-                  placeholder="ex. D:\Films"
-                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 border-t border-white/[0.06] pt-3 sm:flex-row sm:items-center">
-              <button
-                type="button"
-                onClick={handleTestConnection}
-                disabled={connectionTest.status === 'testing'}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.05] px-4 py-2 text-xs font-medium text-white whitespace-nowrap transition-colors hover:bg-white/[0.1] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-              >
-                <Plug className="h-3.5 w-3.5 text-[#60CDFF]" aria-hidden="true" />
-                Tester la connexion
-              </button>
-              <p
-                role="status"
-                className={`text-xs ${
-                  connectionTest.status === 'ok'
-                    ? 'text-emerald-400'
-                    : connectionTest.status === 'warn'
-                      ? 'text-[#FBBF24]'
-                      : 'text-slate-400'
-                }`}
-              >
-                {connectionTest.text}
-              </p>
-            </div>
           </div>
         ) : null}
       </section>
@@ -1082,11 +897,11 @@ export function SettingsPageView({
                 <div className="flex items-center gap-2 text-xs text-emerald-400">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Aperçu %AppData%\MonDashboard\settings.json (secrets protégés par Windows DPAPI CurrentUser)
+                    Aperçu %AppData%\MonDashboard\settings.json
                   </span>
                 </div>
                 <pre className="max-h-52 overflow-auto font-mono text-[11px] leading-relaxed text-slate-300">
-                  <code>{dpapiJsonPreview}</code>
+                  <code>{configJsonPreview}</code>
                 </pre>
               </div>
             ) : null}

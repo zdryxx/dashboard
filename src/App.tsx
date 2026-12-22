@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AppWindow,
   Bell,
   Code2,
@@ -8,7 +9,6 @@ import {
   Menu,
   Minus,
   Monitor,
-  Server,
   Settings,
   X,
   Zap,
@@ -21,7 +21,7 @@ import {
   OverviewPage,
   TelemetrySimulationMode,
 } from './components/DashboardPages';
-import { CriticalRemoteAction, MediaServerPageView } from './components/MediaServerPageView';
+import { MediaServerPageView } from './components/MediaServerPageView';
 import { RoutinesPageView } from './components/RoutinesPageView';
 import { SettingsPageView } from './components/SettingsPageView';
 import { SystemTrayBar } from './components/SystemTrayBar';
@@ -55,13 +55,16 @@ import {
   stepHardwareTelemetry,
 } from './utils/telemetryEngine';
 import {
-  MediaServerSnapshot,
-  createInitialMediaServerSnapshot,
-  createMediaServerAlertTracker,
-  evaluateMediaServerAlerts,
-} from './utils/mediaServerEngine';
+  MonitorDraft,
+  MonitorItemState,
+  applyCheckToMonitor,
+  createInitialDemoMonitors,
+  createMonitorFromDraft,
+  evaluateMonitorTransitionAlert,
+} from './utils/uptimeEngine';
 
-const SETTINGS_STORAGE_KEY = 'mondashboard.settings.v7';
+const SETTINGS_STORAGE_KEY = 'mondashboard.settings.v8';
+const MONITORS_STORAGE_KEY = 'mondashboard.monitors.v1';
 
 function loadPersistedSettings(): DashboardSettings {
   try {
@@ -78,6 +81,17 @@ function loadPersistedSettings(): DashboardSettings {
   }
 }
 
+function loadPersistedMonitors(): MonitorItemState[] {
+  try {
+    const raw = window.localStorage.getItem(MONITORS_STORAGE_KEY);
+    if (!raw) return createInitialDemoMonitors();
+    const parsed = JSON.parse(raw) as MonitorItemState[];
+    return Array.isArray(parsed) ? parsed : createInitialDemoMonitors();
+  } catch {
+    return createInitialDemoMonitors();
+  }
+}
+
 interface NavItemConfig {
   id: NavTabId;
   label: string;
@@ -87,7 +101,7 @@ interface NavItemConfig {
 const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   { id: 'overview', label: 'Accueil', icon: Home },
   { id: 'apps', label: 'Logiciels & Jeux', icon: AppWindow },
-  { id: 'media', label: 'Serveur Média', icon: Server },
+  { id: 'media', label: 'Supervision', icon: Activity },
   { id: 'routines', label: 'Routines', icon: Zap },
 ];
 
@@ -157,11 +171,9 @@ export default function App() {
   const [uploadHistory, setUploadHistory] = useState<number[]>(INITIAL_BANDWIDTH_UP);
   const [pingHistory, setPingHistory] = useState<(number | null)[]>(INITIAL_PING_HISTORY);
 
-  // Étape 4 : État temps réel Serveur Média (PC 2)
-  const [mediaSnapshot, setMediaSnapshot] = useState<MediaServerSnapshot>(() =>
-    createInitialMediaServerSnapshot()
-  );
-  const [isMediaBusy, setIsMediaBusy] = useState(false);
+  // Étape 12 : État temps réel Supervision (Uptime Kuma léger)
+  const [monitors, setMonitors] = useState<MonitorItemState[]>(() => loadPersistedMonitors());
+  const [isCheckingMonitors, setIsCheckingMonitors] = useState(false);
 
   const testAlertCounterRef = useRef<number>(0);
   const hwTickRef = useRef<number>(0);
@@ -170,7 +182,6 @@ export default function App() {
   const consecutiveFailuresRef = useRef<number>(0);
   const hwAlertTrackerRef = useRef(createHardwareAlertTracker());
   const netAlertTrackerRef = useRef(createNetworkAlertTracker());
-  const mediaAlertTrackerRef = useRef(createMediaServerAlertTracker());
   const simModeRef = useRef<TelemetrySimulationMode>(simulationMode);
   const settingsRef = useRef<DashboardSettings>(settings);
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -488,7 +499,6 @@ export default function App() {
     hwAlertTrackerRef.current.alertedDiskTemp.clear();
     hwAlertTrackerRef.current.cpuTempAlertActive = false;
     hwAlertTrackerRef.current.gpuTempAlertActive = false;
-    mediaAlertTrackerRef.current.alertedHighUsageDisks.clear();
     try {
       window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
     } catch {
@@ -496,159 +506,119 @@ export default function App() {
     }
   }, []);
 
-  const applyMediaSnapshotUpdate = useCallback(
-    (updater: (prev: MediaServerSnapshot) => MediaServerSnapshot) => {
-      if (!settings.enableMediaServer || !settings.mediaServerIp.trim()) {
-        return;
-      }
-      setMediaSnapshot((prev) => {
-        const next = updater(prev);
-        const signals = evaluateMediaServerAlerts(
-          next.status,
-          next.remoteDisks,
-          settings.mediaServerIp,
-          settings.mediaAppUrl,
-          mediaAlertTrackerRef.current,
-          settings.diskWarningThresholdPercent
-        );
-        for (const sig of signals) {
-          pushAlert(sig.level, sig.message, sig.source);
-        }
-        return next;
-      });
-    },
-    [
-      pushAlert,
-      settings.diskWarningThresholdPercent,
-      settings.enableMediaServer,
-      settings.mediaAppUrl,
-      settings.mediaServerIp,
-    ]
-  );
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MONITORS_STORAGE_KEY, JSON.stringify(monitors));
+    } catch {
+      // Stockage local indisponible ignoré
+    }
+  }, [monitors]);
 
-  const handleRefreshMediaServer = useCallback(() => {
-    if (isMediaBusy) return;
-    setIsMediaBusy(true);
+  const handleCheckAllMonitors = useCallback(() => {
+    if (isCheckingMonitors) return;
+    setIsCheckingMonitors(true);
     window.setTimeout(() => {
-      applyMediaSnapshotUpdate((prev) => ({
-        ...prev,
-        status: prev.status.isOnline
-          ? {
-              ...prev.status,
-              latencyMs: Math.max(1, 2 + (hwTickRef.current % 3)),
-              cpuUsage: Math.min(92, Math.max(8, 22 + ((hwTickRef.current * 5) % 16))),
-              ramUsagePercent: Math.min(88, Math.max(28, 39 + ((hwTickRef.current * 3) % 8))),
-            }
-          : prev.status,
-        lastUpdated: new Date().toTimeString().slice(0, 8),
-      }));
-      setIsMediaBusy(false);
-    }, 450);
-  }, [applyMediaSnapshotUpdate, isMediaBusy]);
+      setMonitors((prev) =>
+        prev.map((m) => {
+          const scenario =
+            m.status === 'Down' ? 'down' : m.status === 'Degraded' ? 'degraded' : 'normal';
+          return applyCheckToMonitor(m, scenario);
+        })
+      );
+      setIsCheckingMonitors(false);
+    }, 360);
+  }, [isCheckingMonitors]);
 
-  const handleWakeMediaServer = useCallback(
-    (packetLength: number) => {
+  // Contrôle périodique de fond des sondes Supervision selon uptimeCheckIntervalSeconds
+  useEffect(() => {
+    const intervalMs = Math.max(5, settings.uptimeCheckIntervalSeconds) * 1000;
+    const timer = window.setInterval(() => {
+      setMonitors((prev) =>
+        prev.map((m) => {
+          const scenario =
+            m.status === 'Down' ? 'down' : m.status === 'Degraded' ? 'degraded' : 'normal';
+          return applyCheckToMonitor(m, scenario);
+        })
+      );
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [settings.uptimeCheckIntervalSeconds]);
+
+  const handleAddMonitor = useCallback(
+    (draft: MonitorDraft) => {
+      const created = createMonitorFromDraft(draft, settingsRef.current.uptimeCheckIntervalSeconds);
+      setMonitors((prev) => [...prev, created]);
       pushAlert(
         'Info',
-        `Paquet magique Wake-on-LAN (${packetLength} octets) envoyé vers ${settings.mediaServerMac} (255.255.255.255:9).`,
-        'Serveur Média'
+        `Cible « ${created.name} » (${created.target}) ajoutée à la Supervision (${created.statusBadge}).`,
+        'Supervision'
       );
-      if (!mediaSnapshot.status.isOnline) {
-        setIsMediaBusy(true);
-        window.setTimeout(() => {
-          const fresh = createInitialMediaServerSnapshot();
-          applyMediaSnapshotUpdate(() => ({
-            ...fresh,
-            status: { ...fresh.status, uptime: '0j 00h 01m' },
-            activeStreams: [],
-            lastUpdated: new Date().toTimeString().slice(0, 8),
-          }));
-          setIsMediaBusy(false);
-        }, 500);
-      }
     },
-    [applyMediaSnapshotUpdate, mediaSnapshot.status.isOnline, pushAlert, settings.mediaServerMac]
+    [pushAlert]
   );
 
-  const handleExecuteCriticalMediaAction = useCallback(
-    (action: CriticalRemoteAction) => {
-      setIsMediaBusy(true);
-      if (action === 'restartService') {
-        pushAlert(
-          'Info',
-          `Service vidéo « ${settings.videoServiceName} » redémarré via SSH sur ${settings.mediaServerIp}.`,
-          'Serveur Média'
-        );
-        window.setTimeout(() => {
-          applyMediaSnapshotUpdate((prev) => ({
-            ...prev,
-            status: { ...prev.status, isAppResponding: true },
-            activeStreams: [],
-            lastUpdated: new Date().toTimeString().slice(0, 8),
-          }));
-          setIsMediaBusy(false);
-        }, 450);
-      } else if (action === 'restartPc') {
-        pushAlert(
-          'Warning',
-          `Redémarrage envoyé au PC 2 (${settings.mediaServerIp}) — shutdown /r /t 5.`,
-          'Serveur Média'
-        );
-        window.setTimeout(() => {
-          applyMediaSnapshotUpdate((prev) => ({
-            ...prev,
-            status: {
-              ...prev.status,
-              isOnline: false,
-              isAppResponding: false,
-              latencyMs: 0,
-              cpuUsage: 0,
-              ramUsagePercent: 0,
-              uptime: 'Redémarrage...',
-            },
-            activeStreams: [],
-            lastUpdated: new Date().toTimeString().slice(0, 8),
-          }));
-          setIsMediaBusy(false);
-        }, 400);
-      } else {
-        pushAlert(
-          'Warning',
-          `Extinction propre envoyée au PC 2 (${settings.mediaServerIp}) — shutdown /s /t 5.`,
-          'Serveur Média'
-        );
-        window.setTimeout(() => {
-          applyMediaSnapshotUpdate((prev) => ({
-            ...prev,
-            status: {
-              ...prev.status,
-              isOnline: false,
-              isAppResponding: false,
-              latencyMs: 0,
-              cpuUsage: 0,
-              ramUsagePercent: 0,
-              uptime: 'Hors ligne',
-            },
-            activeStreams: [],
-            lastUpdated: new Date().toTimeString().slice(0, 8),
-          }));
-          setIsMediaBusy(false);
-        }, 400);
-      }
+  const handleRemoveMonitor = useCallback(
+    (id: string) => {
+      setMonitors((prev) => {
+        const target = prev.find((item) => item.id === id);
+        if (target) {
+          pushAlert('Info', `Cible « ${target.name} » supprimée de la Supervision.`, 'Supervision');
+        }
+        return prev.filter((item) => item.id !== id);
+      });
     },
-    [applyMediaSnapshotUpdate, pushAlert, settings.mediaServerIp, settings.videoServiceName]
+    [pushAlert]
   );
 
-  const handleToggleIdleStream = useCallback(() => {
-    setMediaSnapshot((prev) => {
-      if (!prev.status.isOnline) return prev;
-      const sample = createInitialMediaServerSnapshot().activeStreams;
-      return {
-        ...prev,
-        activeStreams: prev.activeStreams.length > 0 ? [] : sample,
-      };
-    });
-  }, []);
+  const handleWakeMonitor = useCallback(
+    (monitor: MonitorItemState, packetLength: number) => {
+      pushAlert(
+        'Info',
+        `Paquet magique Wake-on-LAN (${packetLength} octets) envoyé vers ${monitor.name} (${monitor.optionalMacAddress}).`,
+        'Supervision'
+      );
+      if (monitor.status === 'Down') {
+        setMonitors((prev) =>
+          prev.map((item) =>
+            item.id === monitor.id ? applyCheckToMonitor(item, 'normal') : item
+          )
+        );
+      }
+    },
+    [pushAlert]
+  );
+
+  const handleOpenMonitorUrl = useCallback(
+    (monitor: MonitorItemState, resolvedUrl: string) => {
+      pushAlert('Info', `Ouverture dans le navigateur : ${resolvedUrl} (${monitor.name}).`, 'Supervision');
+    },
+    [pushAlert]
+  );
+
+  const handleSimulateMonitorStatus = useCallback(
+    (id: string, scenario: 'normal' | 'degraded' | 'down') => {
+      setMonitors((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          const prevStatus = item.status;
+          const next = applyCheckToMonitor(item, scenario);
+          const signal = evaluateMonitorTransitionAlert(
+            next,
+            prevStatus,
+            next.status,
+            next.statusBadge,
+            next.healthSummary,
+            settingsRef.current.notifyOnMonitorDown
+          );
+          if (signal) {
+            pushAlert(signal.level, signal.message, signal.source);
+          }
+          return next;
+        })
+      );
+    },
+    [pushAlert]
+  );
 
   const handleSelectTab = (tab: NavTabId) => {
     setActiveTab(tab);
@@ -844,15 +814,15 @@ export default function App() {
             {activeTab === 'apps' && <AppsPageView onAddAlert={pushAlert} />}
             {activeTab === 'media' && (
               <MediaServerPageView
-                settings={settings}
-                snapshot={mediaSnapshot}
-                isBusy={isMediaBusy}
-                onRefresh={handleRefreshMediaServer}
-                onWakeServer={handleWakeMediaServer}
-                onExecuteCriticalAction={handleExecuteCriticalMediaAction}
-                onToggleIdleStream={handleToggleIdleStream}
-                onOpenSettings={() => handleSelectTab('settings')}
-                onAddAlert={pushAlert}
+                monitors={monitors}
+                defaultIntervalSeconds={settings.uptimeCheckIntervalSeconds}
+                isChecking={isCheckingMonitors}
+                onCheckAll={handleCheckAllMonitors}
+                onAddMonitor={handleAddMonitor}
+                onRemoveMonitor={handleRemoveMonitor}
+                onWakeMonitor={handleWakeMonitor}
+                onOpenMonitorUrl={handleOpenMonitorUrl}
+                onSimulateStatus={handleSimulateMonitorStatus}
               />
             )}
             {activeTab === 'routines' && <RoutinesPageView onAddAlert={pushAlert} />}

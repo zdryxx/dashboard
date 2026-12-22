@@ -76,8 +76,8 @@
                         Icon="{ui:SymbolIcon Apps24}"
                         TargetPageType="{x:Type views:AppsPage}" />
                     <ui:NavigationViewItem
-                        Content="Serveur Média"
-                        Icon="{ui:SymbolIcon Server24}"
+                        Content="Supervision"
+                        Icon="{ui:SymbolIcon Pulse24}"
                         TargetPageType="{x:Type views:MediaServerPage}" />
                     <ui:NavigationViewItem
                         Content="Routines"

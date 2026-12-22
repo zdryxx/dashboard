@@ -12,7 +12,7 @@ export interface AlertItem {
 
 export type ThemeMode = 'Dark' | 'Light' | 'System';
 export type BackdropType = 'Mica' | 'Acrylic' | 'None';
-export type StartupPageKey = 'Overview' | 'Apps' | 'MediaServer' | 'Routines';
+export type StartupPageKey = 'Overview' | 'Apps' | 'Supervision' | 'Routines';
 export type VisualStyle = 'Windows11' | 'Futuristic';
 
 export interface AccentColorSwatch {
@@ -84,13 +84,16 @@ export function normalizeAppearanceSettings(
     src.backdropType === 'Mica' || src.backdropType === 'Acrylic' || src.backdropType === 'None'
       ? src.backdropType
       : DEFAULT_APPEARANCE.backdropType;
+  const rawStartup = src.startupPage as string | undefined;
   const startupPage: StartupPageKey =
-    src.startupPage === 'Overview' ||
-    src.startupPage === 'Apps' ||
-    src.startupPage === 'MediaServer' ||
-    src.startupPage === 'Routines'
-      ? src.startupPage
-      : DEFAULT_APPEARANCE.startupPage;
+    rawStartup === 'Overview' ||
+    rawStartup === 'Apps' ||
+    rawStartup === 'Supervision' ||
+    rawStartup === 'Routines'
+      ? rawStartup
+      : rawStartup === 'MediaServer'
+        ? 'Supervision'
+        : DEFAULT_APPEARANCE.startupPage;
   const rawHex = (src.accentColorHex ?? '').trim();
   const accentColorHex = HEX_COLOR_REGEX.test(rawHex)
     ? rawHex.toUpperCase()
@@ -121,7 +124,7 @@ export function resolveStartupTab(
   switch (startupPage) {
     case 'Apps':
       return 'apps';
-    case 'MediaServer':
+    case 'Supervision':
       return 'media';
     case 'Routines':
       return 'routines';
@@ -156,18 +159,10 @@ export interface DashboardSettings {
   diskTempCriticalCelsius: number;
   pingTargetHost: string;
   hardwareRefreshSeconds: number;
-  mediaRefreshSeconds: number;
 
-  // Serveur Média (PC 2)
-  enableMediaServer: boolean;
-  mediaServerIp: string;
-  mediaServerMac: string;
-  mediaAppUrl: string;
-  mediaApiKey: string;
-  sshUsername: string;
-  sshPassword: string;
-  videoServiceName: string;
-  moviesFolderPath: string;
+  // Supervision (Uptime Kuma léger)
+  uptimeCheckIntervalSeconds: number;
+  notifyOnMonitorDown: boolean;
 }
 
 export const DEFAULT_SETTINGS: DashboardSettings = {
@@ -182,16 +177,8 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   diskTempCriticalCelsius: 55,
   pingTargetHost: '1.1.1.1',
   hardwareRefreshSeconds: 2,
-  mediaRefreshSeconds: 15,
-  enableMediaServer: false,
-  mediaServerIp: '',
-  mediaServerMac: '',
-  mediaAppUrl: '',
-  mediaApiKey: '',
-  sshUsername: '',
-  sshPassword: '',
-  videoServiceName: '',
-  moviesFolderPath: '',
+  uptimeCheckIntervalSeconds: 30,
+  notifyOnMonitorDown: true,
 };
 
 export const MAX_ALERT_HISTORY = 200;
@@ -301,9 +288,6 @@ export interface SettingsValidationResult {
   error?: string;
 }
 
-const IPV4_REGEX =
-  /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
-const MAC_REGEX = /^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$/;
 const HOSTNAME_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
 
 export function validateSettings(settings: DashboardSettings): SettingsValidationResult {
@@ -352,60 +336,14 @@ export function validateSettings(settings: DashboardSettings): SettingsValidatio
     };
   }
 
-  if (settings.mediaRefreshSeconds < 5 || settings.mediaRefreshSeconds > 120) {
+  if (
+    settings.uptimeCheckIntervalSeconds < 5 ||
+    settings.uptimeCheckIntervalSeconds > 300
+  ) {
     return {
       valid: false,
-      error: "L'intervalle Serveur Média doit être compris entre 5 et 120 secondes.",
+      error: "L'intervalle de supervision doit être compris entre 5 et 300 secondes.",
     };
-  }
-
-  const ip = settings.mediaServerIp.trim();
-  const mac = settings.mediaServerMac.trim();
-
-  if (settings.enableMediaServer) {
-    if (!ip) {
-      return {
-        valid: false,
-        error: "L'adresse IP du serveur média est obligatoire lorsque la surveillance est activée.",
-      };
-    }
-    if (!IPV4_REGEX.test(ip)) {
-      return { valid: false, error: "Format d'adresse IPv4 invalide (ex. 192.168.1.50)." };
-    }
-    if (!mac) {
-      return {
-        valid: false,
-        error: "L'adresse MAC Wake-on-LAN est obligatoire lorsque la surveillance est activée.",
-      };
-    }
-    if (!MAC_REGEX.test(mac)) {
-      return { valid: false, error: "Format d'adresse MAC invalide (ex. AA:BB:CC:DD:EE:FF)." };
-    }
-  } else {
-    if (ip && !IPV4_REGEX.test(ip)) {
-      return { valid: false, error: "Format d'adresse IPv4 invalide (ex. 192.168.1.50)." };
-    }
-    if (mac && !MAC_REGEX.test(mac)) {
-      return { valid: false, error: "Format d'adresse MAC invalide (ex. AA:BB:CC:DD:EE:FF)." };
-    }
-  }
-
-  const appUrl = settings.mediaAppUrl.trim();
-  if (appUrl) {
-    try {
-      const parsed = new URL(appUrl);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        return {
-          valid: false,
-          error: "L'URL de l'application média doit commencer par http:// ou https://.",
-        };
-      }
-    } catch {
-      return {
-        valid: false,
-        error: "Format d'URL de l'application média invalide (ex. http://192.168.1.50:8096).",
-      };
-    }
   }
 
   return { valid: true };
@@ -422,52 +360,4 @@ export function buildSchtasksCommand(
     ? '\\"C:\\Program Files\\MonDashboard\\MonDashboard.exe\\" --minimized'
     : '\\"C:\\Program Files\\MonDashboard\\MonDashboard.exe\\"';
   return `schtasks.exe /Create /TN "MonDashboard_AutoStart" /TR "${args}" /SC ONLOGON /RL HIGHEST /F`;
-}
-
-export function formatDpapiPreview(secret: string): string {
-  if (!secret) {
-    return '';
-  }
-  const encoded = Array.from(secret)
-    .map((ch, idx) => ((ch.charCodeAt(0) ^ (0x5a + idx * 7)) & 0xff).toString(16).padStart(2, '0'))
-    .join('');
-  return `dpapi:AQAAANCMnd8BFdERjHoAwE${encoded.slice(0, 24)}==`;
-}
-
-export interface MediaConnectionTestResult {
-  pingSuccess: boolean;
-  pingLatencyMs: number;
-  sshSuccess: boolean;
-  summary: string;
-}
-
-export function simulateMediaConnectionTest(
-  settings: DashboardSettings
-): MediaConnectionTestResult {
-  const ip = settings.mediaServerIp.trim();
-  if (!IPV4_REGEX.test(ip)) {
-    return {
-      pingSuccess: false,
-      pingLatencyMs: 0,
-      sshSuccess: false,
-      summary: `Échec du ping : adresse IPv4 invalide (${ip || 'vide'}).`,
-    };
-  }
-
-  const latencyMs = ip.endsWith('.50') ? 2 : 4;
-  if (!settings.sshUsername.trim() || !settings.sshPassword) {
-    return {
-      pingSuccess: true,
-      pingLatencyMs: latencyMs,
-      sshSuccess: false,
-      summary: `Ping OK (${latencyMs} ms), mais l'utilisateur ou le mot de passe OpenSSH est manquant.`,
-    };
-  }
-
-  return {
-    pingSuccess: true,
-    pingLatencyMs: latencyMs,
-    sshSuccess: true,
-    summary: `Connexion réussie — Ping OK (${latencyMs} ms) et OpenSSH authentifié (${settings.sshUsername.trim()}@${ip}).`,
-  };
 }

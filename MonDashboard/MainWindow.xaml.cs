@@ -76,7 +76,7 @@ public partial class MainWindow : FluentWindow
         _settingsService.CurrentSettings.Appearance.StartupPage switch
         {
             "Apps" => typeof(AppsPage),
-            "MediaServer" => typeof(MediaServerPage),
+            "Supervision" or "MediaServer" => typeof(MediaServerPage),
             "Routines" => typeof(RoutinesPage),
             _ => typeof(OverviewPage)
         };

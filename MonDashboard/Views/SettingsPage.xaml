@@ -18,7 +18,7 @@
                 Margin="0,0,0,20"
                 FontSize="14"
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="Personnalisation visuelle en temps réel, configuration centralisée (JSON + DPAPI), démarrage Windows et Serveur Média." />
+                Text="Personnalisation visuelle en temps réel, configuration centralisée (JSON), démarrage Windows et Supervision Uptime." />
 
             <!-- Section 0 : Personnalisation & Apparence (temps réel) -->
             <ui:CardExpander
@@ -396,7 +396,7 @@
                         <TextBlock
                             FontSize="12"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                            Text="Appliqués immédiatement à HardwareService, NetworkService et MediaServerService sans redémarrer." />
+                            Text="Appliqués immédiatement à HardwareService et NetworkService sans redémarrer." />
                     </StackPanel>
                 </ui:CardExpander.Header>
 
@@ -461,8 +461,6 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="16" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
@@ -490,191 +488,44 @@
                                 SpinButtonPlacementMode="Inline"
                                 Value="{Binding HardwareRefreshSeconds, Mode=TwoWay}" />
                         </StackPanel>
-
-                        <StackPanel Grid.Column="4">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Intervalle Serveur Média (secondes)" />
-                            <ui:NumberBox
-                                MaxDecimalPlaces="0"
-                                Maximum="120"
-                                Minimum="5"
-                                SmallChange="5"
-                                SpinButtonPlacementMode="Inline"
-                                Value="{Binding MediaRefreshSeconds, Mode=TwoWay}" />
-                        </StackPanel>
                     </Grid>
                 </StackPanel>
             </ui:CardExpander>
 
-            <!-- Section 3 : Serveur Média (PC 2 Windows) -->
+            <!-- Section 3 : Supervision (Uptime) -->
             <ui:CardExpander
                 Margin="0,0,0,14"
-                Icon="{ui:SymbolIcon Server24}"
+                Icon="{ui:SymbolIcon Globe24}"
                 IsExpanded="True">
                 <ui:CardExpander.Header>
                     <StackPanel>
-                        <ui:TextBlock FontTypography="BodyStrong" Text="Serveur Média (PC 2)" />
+                        <ui:TextBlock FontTypography="BodyStrong" Text="Supervision (Uptime)" />
                         <TextBlock
                             FontSize="12"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                            Text="Paramètres IP, Wake-on-LAN, API vidéo et OpenSSH (identifiants chiffrés via Windows DPAPI)." />
+                            Text="Intervalle de vérification par défaut et notifications de changement d'état des cibles." />
                     </StackPanel>
                 </ui:CardExpander.Header>
 
                 <StackPanel Margin="0,4,0,0">
-                    <ui:ToggleSwitch
-                        Margin="0,0,0,14"
-                        Content="Activer la surveillance d'un serveur média distant"
-                        IsChecked="{Binding EnableMediaServer, Mode=TwoWay}" />
-
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Adresse IP du PC 2" />
-                            <ui:TextBox
-                                PlaceholderText="ex. 192.168.1.50"
-                                Text="{Binding MediaServerIp, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Adresse MAC (Wake-on-LAN)" />
-                            <ui:TextBox
-                                PlaceholderText="ex. AA:BB:CC:DD:EE:FF"
-                                Text="{Binding MediaServerMac, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="URL de l'application média (Jellyfin / Plex / custom)" />
-                            <ui:TextBox
-                                PlaceholderText="ex. http://192.168.1.50:8096"
-                                Text="{Binding MediaAppUrl, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Clé API Média (chiffrée DPAPI, optionnelle)" />
-                            <ui:TextBox
-                                PlaceholderText="Clé API optionnelle"
-                                Text="{Binding MediaApiKey, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Utilisateur SSH (OpenSSH PC 2)" />
-                            <ui:TextBox
-                                PlaceholderText="ex. Administrateur"
-                                Text="{Binding SshUsername, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Mot de passe SSH (chiffré DPAPI)" />
-                            <ui:PasswordBox
-                                x:Name="SshPasswordInput"
-                                PasswordChanged="OnSshPasswordChanged"
-                                PlaceholderText="Mot de passe OpenSSH" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid Margin="0,0,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Service Windows ou processus vidéo" />
-                            <ui:TextBox
-                                PlaceholderText="ex. JellyfinServer"
-                                Text="{Binding VideoServiceName, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock
-                                Margin="0,0,0,6"
-                                FontSize="12.5"
-                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                Text="Dossier films sur le PC 2 (fallback SSH)" />
-                            <ui:TextBox
-                                PlaceholderText="ex. D:\Films"
-                                Text="{Binding MoviesFolderPath, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- Bouton Tester la connexion (Ping + OpenSSH) -->
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <ui:Button
-                            Grid.Column="0"
-                            Margin="0,0,14,0"
-                            Padding="14,8"
-                            Appearance="Secondary"
-                            Command="{Binding TestConnectionCommand}"
-                            Content="Tester la connexion"
-                            Icon="{ui:SymbolIcon PlugConnected24}" />
-
+                    <StackPanel Margin="0,0,0,14" MaxWidth="320" HorizontalAlignment="Left">
                         <TextBlock
-                            Grid.Column="1"
-                            VerticalAlignment="Center"
+                            Margin="0,0,0,6"
                             FontSize="12.5"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                            Text="{Binding ConnectionTestResult}"
-                            TextWrapping="Wrap" />
-                    </Grid>
+                            Text="Intervalle de vérification par défaut (secondes)" />
+                        <ui:NumberBox
+                            MaxDecimalPlaces="0"
+                            Maximum="300"
+                            Minimum="5"
+                            SmallChange="5"
+                            SpinButtonPlacementMode="Inline"
+                            Value="{Binding UptimeCheckIntervalSeconds, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <ui:ToggleSwitch
+                        Content="Alerter en cas de coupure ou dégradation d'un service"
+                        IsChecked="{Binding NotifyOnMonitorDown, Mode=TwoWay}" />
                 </StackPanel>
             </ui:CardExpander>
 

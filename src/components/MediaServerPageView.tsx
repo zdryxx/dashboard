@@ -1,668 +1,592 @@
-import { useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import {
-  Cpu,
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
-  Film,
-  HardDrive,
-  Loader2,
-  MemoryStick,
+  Plus,
   Power,
   RefreshCw,
-  RotateCcw,
-  Server,
-  Settings,
-  ShieldAlert,
-  Tv,
+  Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
-import { AlertLevel, DashboardSettings } from '../utils/alertStore';
 import {
-  MediaServerSnapshot,
+  CheckStatus,
+  MonitorDraft,
+  MonitorItemState,
+  MonitorType,
   buildWolMagicPacket,
-} from '../utils/mediaServerEngine';
-import { getDiskHealthLabel, getDiskUsageBarTone } from '../utils/telemetryEngine';
-
-export type CriticalRemoteAction = 'restartService' | 'restartPc' | 'shutdownPc';
+  getMonitorTypeLabel,
+  getTargetPlaceholder,
+  resolveBrowserUrl,
+  validateMonitorDraft,
+} from '../utils/uptimeEngine';
 
 interface MediaServerPageViewProps {
-  settings: DashboardSettings;
-  snapshot: MediaServerSnapshot;
-  isBusy: boolean;
-  onRefresh: () => void;
-  onWakeServer: (packetByteLength: number) => void;
-  onExecuteCriticalAction: (action: CriticalRemoteAction) => void;
-  onToggleIdleStream: () => void;
-  onOpenSettings: () => void;
-  onAddAlert: (level: AlertLevel, message: string, source: string) => void;
+  monitors: MonitorItemState[];
+  defaultIntervalSeconds: number;
+  isChecking: boolean;
+  onCheckAll: () => void;
+  onAddMonitor: (draft: MonitorDraft) => void;
+  onRemoveMonitor: (id: string) => void;
+  onWakeMonitor: (monitor: MonitorItemState, packetLength: number) => void;
+  onOpenMonitorUrl: (monitor: MonitorItemState, resolvedUrl: string) => void;
+  onSimulateStatus: (id: string, scenario: 'normal' | 'degraded' | 'down') => void;
 }
 
-const CONFIRMATION_COPY: Record<
-  CriticalRemoteAction,
-  { title: string; description: string; commandPreview: string; confirmLabel: string; tone: 'caution' | 'danger' }
-> = {
-  restartService: {
-    title: 'Redémarrer le service vidéo ?',
-    description:
-      'Le service Windows configuré sera redémarré à distance via OpenSSH (Restart-Service). Les lectures en cours seront interrompues.',
-    commandPreview: 'Restart-Service -Force',
-    confirmLabel: 'Confirmer le redémarrage',
-    tone: 'caution',
-  },
-  restartPc: {
-    title: 'Redémarrer le Serveur Média (PC 2) ?',
-    description:
-      'Le PC 2 va redémarrer proprement sous 5 secondes via SSH. La surveillance reprendra automatiquement dès son retour en ligne.',
-    commandPreview: 'shutdown /r /t 5',
-    confirmLabel: 'Redémarrer le PC 2',
-    tone: 'caution',
-  },
-  shutdownPc: {
-    title: 'Éteindre le Serveur Média (PC 2) ?',
-    description:
-      'Le PC 2 va s’éteindre proprement sous 5 secondes via SSH. Vous pourrez le rallumer à distance via Wake-on-LAN.',
-    commandPreview: 'shutdown /s /t 5',
-    confirmLabel: 'Éteindre le PC 2',
-    tone: 'danger',
-  },
-};
+function getStatusDotClass(status: CheckStatus): string {
+  switch (status) {
+    case 'Up':
+      return 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.55)]';
+    case 'Degraded':
+      return 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.55)]';
+    case 'Down':
+      return 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]';
+    default:
+      return 'bg-slate-500';
+  }
+}
+
+function getStatusBadgeClass(status: CheckStatus): string {
+  switch (status) {
+    case 'Up':
+      return 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300';
+    case 'Degraded':
+      return 'border-amber-500/35 bg-amber-500/12 text-amber-300';
+    case 'Down':
+      return 'border-red-500/35 bg-red-500/15 text-red-300';
+    default:
+      return 'border-white/10 bg-white/[0.04] text-slate-400';
+  }
+}
+
+function getHistoryBarClass(status: CheckStatus): string {
+  switch (status) {
+    case 'Up':
+      return 'bg-emerald-500/85 hover:bg-emerald-400';
+    case 'Degraded':
+      return 'bg-amber-400/90 hover:bg-amber-300';
+    case 'Down':
+      return 'bg-red-500/90 hover:bg-red-400';
+    default:
+      return 'bg-white/[0.09] hover:bg-white/[0.16]';
+  }
+}
 
 export function MediaServerPageView({
-  settings,
-  snapshot,
-  isBusy,
-  onRefresh,
-  onWakeServer,
-  onExecuteCriticalAction,
-  onToggleIdleStream,
-  onOpenSettings,
-  onAddAlert,
+  monitors,
+  defaultIntervalSeconds,
+  isChecking,
+  onCheckAll,
+  onAddMonitor,
+  onRemoveMonitor,
+  onWakeMonitor,
+  onOpenMonitorUrl,
+  onSimulateStatus,
 }: MediaServerPageViewProps) {
-  const [pendingAction, setPendingAction] = useState<CriticalRemoteAction | null>(null);
-  const [actionFeedback, setActionFeedback] = useState<string>('');
-  const isMonitoringEnabled =
-    settings.enableMediaServer && settings.mediaServerIp.trim().length > 0;
+  const [isAddFormOpen, setIsAddFormOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [type, setType] = useState<MonitorType>('Http');
+  const [target, setTarget] = useState('');
+  const [optionalMacAddress, setOptionalMacAddress] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [expandedDetailsIds, setExpandedDetailsIds] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
-    if (!pendingAction) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setPendingAction(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pendingAction]);
+  const onlineCount = monitors.filter(
+    (m) => m.status === 'Up' || m.status === 'Degraded'
+  ).length;
+  const degradedCount = monitors.filter((m) => m.status === 'Degraded').length;
+  const downCount = monitors.filter((m) => m.status === 'Down').length;
 
-  const { status, activeStreams, recentMovies, remoteDisks, lastUpdated } = snapshot;
+  const summaryLabel =
+    monitors.length === 0
+      ? 'Aucune cible configurée'
+      : `${onlineCount} / ${monitors.length} ${
+          monitors.length > 1 ? 'services en ligne' : 'service en ligne'
+        }${degradedCount > 0 ? ` · ${degradedCount} dégradé${degradedCount > 1 ? 's' : ''}` : ''}${
+          downCount > 0 ? ` · ${downCount} hors ligne` : ''
+        }`;
 
-  const handleWake = () => {
-    try {
-      const packet = buildWolMagicPacket(settings.mediaServerMac);
-      setActionFeedback(
-        `Paquet magique UDP (${packet.length} octets) envoyé vers ${settings.mediaServerMac} (255.255.255.255:9).`
-      );
-      onWakeServer(packet.length);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Adresse MAC invalide.';
-      setActionFeedback(message);
-      onAddAlert('Warning', `Wake-on-LAN impossible : ${message}`, 'Serveur Média');
-    }
+  const toggleDetails = (id: string) => {
+    setExpandedDetailsIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleOpenApp = () => {
-    const url = settings.mediaAppUrl.trim();
-    if (!url) {
-      onAddAlert('Warning', "URL de l'application média non renseignée dans Paramètres.", 'Serveur Média');
+  const resetForm = () => {
+    setName('');
+    setType('Http');
+    setTarget('');
+    setOptionalMacAddress('');
+    setFormError(null);
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const draft: MonitorDraft = {
+      name,
+      type,
+      target,
+      optionalMacAddress: type === 'Ping' ? optionalMacAddress : undefined,
+      intervalSeconds: defaultIntervalSeconds,
+      notifyOnDown: true,
+    };
+    const check = validateMonitorDraft(draft);
+    if (!check.valid) {
+      setFormError(check.error ?? 'Veuillez vérifier les champs saisis.');
       return;
     }
-    setActionFeedback(`Ouverture de ${url} dans le navigateur par défaut.`);
-    onAddAlert('Info', `Ouverture de l'application serveur média : ${url}`, 'Serveur Média');
+    onAddMonitor(draft);
+    resetForm();
+    setIsAddFormOpen(false);
   };
 
-  const handleConfirmCritical = () => {
-    if (!pendingAction) return;
-    const chosen = pendingAction;
-    setPendingAction(null);
-
-    if (chosen === 'restartService') {
-      setActionFeedback(
-        `Redémarrage SSH du service « ${settings.videoServiceName} » exécuté sur ${settings.mediaServerIp}.`
-      );
-    } else if (chosen === 'restartPc') {
-      setActionFeedback(
-        `Commande shutdown /r /t 5 envoyée au PC 2 (${settings.mediaServerIp}).`
-      );
-    } else {
-      setActionFeedback(
-        `Commande shutdown /s /t 5 envoyée au PC 2 (${settings.mediaServerIp}).`
-      );
-    }
-
-    onExecuteCriticalAction(chosen);
+  const handleWake = (monitor: MonitorItemState) => {
+    if (!monitor.optionalMacAddress) return;
+    const packet = buildWolMagicPacket(monitor.optionalMacAddress);
+    if (!packet) return;
+    onWakeMonitor(monitor, packet.length);
   };
-
-  const modalCopy = pendingAction ? CONFIRMATION_COPY[pendingAction] : null;
-
-  if (!isMonitoringEnabled) {
-    return (
-      <div className="mx-auto max-w-5xl space-y-5">
-        <header className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Serveur Média</h1>
-          <p className="text-sm text-slate-400">
-            Surveillance temps réel du PC 2 Windows, contrôle OpenSSH, Wake-on-LAN et activité média.
-          </p>
-        </header>
-
-        <section
-          aria-label="Surveillance du serveur distant désactivée"
-          className="flex flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] px-6 py-12 text-center"
-        >
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-white/[0.08] bg-[#60CDFF]/10">
-            <Server className="h-6 w-6 text-[#60CDFF]" aria-hidden="true" />
-          </div>
-          <h2 className="text-base font-semibold text-white">
-            Surveillance du serveur distant désactivée
-          </h2>
-          <p className="mt-2 max-w-lg text-sm text-slate-400">
-            Aucun ping ni aucune connexion OpenSSH n&apos;est lancé tant que l&apos;option reste désactivée.
-            Activez la surveillance et renseignez l&apos;adresse IP de votre serveur média dans les Paramètres.
-          </p>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#0078D4] px-4 py-2.5 text-sm font-medium text-white whitespace-nowrap transition-colors hover:bg-[#1084DD] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-          >
-            <Settings className="h-4 w-4" aria-hidden="true" />
-            Configurer dans les Paramètres
-          </button>
-        </section>
-      </div>
-    );
-  }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      {/* En-tête */}
-      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+    <div className="mx-auto max-w-5xl space-y-5 pb-8" data-testid="supervision-page">
+      {/* En-tête sobre façon Uptime Kuma */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Serveur Média</h1>
-          <p className="text-sm text-slate-400">
-            Surveillance temps réel du PC 2 Windows ({settings.mediaRefreshSeconds} s), contrôle OpenSSH, Wake-on-LAN et activité média.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isBusy}
-          className="inline-flex items-center gap-2 self-start rounded-lg border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.09] disabled:opacity-60 sm:self-auto focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-        >
-          {isBusy ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#60CDFF]" aria-hidden="true" />
-          ) : (
-            <RefreshCw className="h-3.5 w-3.5 text-[#60CDFF]" aria-hidden="true" />
-          )}
-          Actualiser
-        </button>
-      </header>
-
-      {/* 1. Bandeau d'état */}
-      <section
-        aria-label="État du serveur média PC 2"
-        className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-5"
-      >
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <div className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                    status.isOnline ? 'bg-emerald-400' : 'bg-[#EF4444]'
-                  }`}
-                />
-                <h2 className="text-base font-semibold text-white">
-                  {status.isOnline ? 'PC 2 En ligne' : 'PC 2 Hors ligne'}
-                </h2>
-              </div>
-
-              <span className="text-slate-600" aria-hidden="true">
-                ·
-              </span>
-
-              <div className="flex items-center gap-1.5 text-sm">
-                <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    status.isAppResponding ? 'bg-emerald-400' : 'bg-[#F59E0B]'
-                  }`}
-                />
-                <span className={status.isAppResponding ? 'text-slate-200' : 'text-[#FBBF24]'}>
-                  {status.isAppResponding
-                    ? 'Application vidéo opérationnelle'
-                    : 'Application vidéo injoignable'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-slate-400 tabular-nums">
-              <span>IP : {settings.mediaServerIp}</span>
-              <span className="text-slate-600" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-[#60CDFF]">
-                Latence : {status.isOnline ? `${status.latencyMs} ms` : '—'}
-              </span>
-              <span className="text-slate-600" aria-hidden="true">
-                ·
-              </span>
-              <span>Uptime : {status.uptime}</span>
-              <span className="text-slate-600" aria-hidden="true">
-                ·
-              </span>
-              <span>Relevé {lastUpdated}</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleOpenApp}
-            className="inline-flex items-center justify-center gap-2 self-start rounded-lg bg-[#0078D4] px-4 py-2.5 text-sm font-medium text-white whitespace-nowrap transition-colors hover:bg-[#1084DD] sm:self-auto focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-          >
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            Ouvrir l&apos;appli
-          </button>
-        </div>
-      </section>
-
-      {/* 2. Barre d'actions distantes */}
-      <section
-        aria-label="Actions distantes sur le PC 2"
-        className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4"
-      >
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleWake}
-            disabled={isBusy}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#0078D4] px-3.5 py-2 text-xs font-medium text-white whitespace-nowrap transition-colors hover:bg-[#1084DD] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-          >
-            <Power className="h-3.5 w-3.5" aria-hidden="true" />
-            Allumer (Wake-on-LAN)
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPendingAction('restartService')}
-            disabled={isBusy || !status.isOnline}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.09] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Redémarrer le service vidéo
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPendingAction('restartPc')}
-            disabled={isBusy || !status.isOnline}
-            className="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-200 whitespace-nowrap transition-colors hover:bg-amber-500/20 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Redémarrer le PC
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPendingAction('shutdownPc')}
-            disabled={isBusy || !status.isOnline}
-            className="inline-flex items-center gap-2 rounded-lg border border-red-500/35 bg-red-500/15 px-3.5 py-2 text-xs font-medium text-red-200 whitespace-nowrap transition-colors hover:bg-red-500/25 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-          >
-            <Power className="h-3.5 w-3.5" aria-hidden="true" />
-            Éteindre le PC
-          </button>
-        </div>
-
-        {actionFeedback ? (
-          <p role="status" className="mt-3 text-xs text-slate-400">
-            {actionFeedback}
-          </p>
-        ) : null}
-      </section>
-
-      {/* 3. Carte Activité Média */}
-      <section
-        aria-labelledby="media-activity-heading"
-        className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-5 space-y-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <Film className="h-4 w-4 text-[#60CDFF]" aria-hidden="true" />
-            <h2 id="media-activity-heading" className="text-sm font-semibold text-white">
-              Activité Média
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={onToggleIdleStream}
-            disabled={!status.isOnline}
-            className="text-xs font-medium text-[#60CDFF] whitespace-nowrap transition-colors hover:text-[#8CDEFF] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
-          >
-            {activeStreams.length > 0 ? 'Simuler état inactif' : 'Simuler une lecture active'}
-          </button>
-        </div>
-
-        {/* Lectures en cours */}
-        <div className="space-y-2.5">
-          <h3 className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            Lecture en cours
-          </h3>
-
-          {!status.isOnline || activeStreams.length === 0 ? (
-            <p className="rounded-lg border border-white/[0.06] bg-black/20 px-4 py-3 text-sm text-slate-400">
-              Aucune lecture en cours
-            </p>
-          ) : (
-            <ul className="space-y-2.5">
-              {activeStreams.map((stream) => (
-                <li
-                  key={stream.id}
-                  className="rounded-lg border border-white/[0.07] bg-black/25 p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <Tv className="h-4 w-4 shrink-0 text-[#60CDFF]" aria-hidden="true" />
-                        <p className="truncate text-sm font-semibold text-white">{stream.title}</p>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                        <span>{stream.user}</span>
-                        <span className="text-slate-600" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="font-mono text-[#60CDFF]">{stream.resolutionOrQuality}</span>
-                      </div>
-                    </div>
-
-                    <span className="font-mono text-sm font-semibold text-white tabular-nums">
-                      {Math.round(stream.progressPercent)} %
-                    </span>
-                  </div>
-
-                  <div
-                    role="progressbar"
-                    aria-label={`Progression de ${stream.title}`}
-                    aria-valuenow={Math.round(stream.progressPercent)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]"
-                  >
-                    <div
-                      className="h-full rounded-full bg-[#60CDFF] transition-all duration-300"
-                      style={{ width: `${Math.min(100, Math.max(0, stream.progressPercent))}%` }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* 5 derniers films ajoutés */}
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-              5 derniers films ajoutés
-            </h3>
-            <span className="font-mono text-[11px] text-slate-500">
-              {settings.mediaApiKey.trim()
-                ? 'Source : API Jellyfin /Items/Latest'
-                : `Fallback SSH : ${settings.moviesFolderPath}`}
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-white">Supervision</h1>
+            <span
+              data-testid="supervision-summary"
+              className="inline-flex items-center gap-2 rounded-md border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-slate-200"
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  monitors.length === 0
+                    ? 'bg-slate-500'
+                    : downCount > 0
+                      ? 'bg-red-500'
+                      : degradedCount > 0
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-400'
+                }`}
+                aria-hidden="true"
+              />
+              {summaryLabel}
             </span>
           </div>
-
-          {!status.isOnline || recentMovies.length === 0 ? (
-            <p className="rounded-lg border border-white/[0.06] bg-black/20 px-4 py-3 text-sm text-slate-400">
-              Aucun film récent disponible tant que le PC 2 est hors ligne.
-            </p>
-          ) : (
-            <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-black/20">
-              {recentMovies.map((movie) => (
-                <li
-                  key={movie.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
-                >
-                  <span className="min-w-0 truncate text-sm font-medium text-slate-100">
-                    {movie.title}
-                  </span>
-                  <div className="flex items-center gap-3 font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
-                    {movie.fileSizeGb !== undefined ? (
-                      <span>{movie.fileSizeGb.toFixed(1)} Go</span>
-                    ) : null}
-                    <span className="text-slate-600" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="text-slate-500">{movie.addedDate}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      {/* 4. Carte Ressources & Stockage PC 2 */}
-      <section
-        aria-labelledby="pc2-resources-heading"
-        className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-5 space-y-5"
-      >
-        <div className="flex items-center gap-2.5">
-          <Server className="h-4 w-4 text-[#60CDFF]" aria-hidden="true" />
-          <h2 id="pc2-resources-heading" className="text-sm font-semibold text-white">
-            Ressources &amp; Stockage PC 2
-          </h2>
+          <p className="text-sm text-slate-400">
+            Surveillance HTTP, endpoints <span className="font-mono text-slate-300">/api/health</span>, Ping et ports TCP · intervalle {defaultIntervalSeconds} s.
+          </p>
         </div>
 
-        {/* CPU / RAM PC 2 */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-lg border border-white/[0.07] bg-black/20 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Cpu className="h-4 w-4 text-[#60CDFF]" aria-hidden="true" />
-                <span className="text-sm font-semibold text-white">CPU PC 2</span>
-              </div>
-              <span className="font-mono text-sm font-semibold text-[#60CDFF] tabular-nums">
-                {status.isOnline ? `${Math.round(status.cpuUsage)} %` : '—'}
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Utilisation CPU du PC 2"
-              aria-valuenow={status.isOnline ? Math.round(status.cpuUsage) : 0}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.08]"
-            >
-              <div
-                className="h-full rounded-full bg-[#60CDFF] transition-all duration-300"
-                style={{ width: `${status.isOnline ? Math.min(100, Math.max(0, status.cpuUsage)) : 0}%` }}
-              />
-            </div>
-          </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onCheckAll}
+            disabled={isChecking || monitors.length === 0}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.09] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-[#60CDFF] ${isChecking ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            Tester maintenant
+          </button>
 
-          <div className="rounded-lg border border-white/[0.07] bg-black/20 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <MemoryStick className="h-4 w-4 text-[#60CDFF]" aria-hidden="true" />
-                <span className="text-sm font-semibold text-white">RAM PC 2</span>
-              </div>
-              <span className="font-mono text-sm font-semibold text-[#60CDFF] tabular-nums">
-                {status.isOnline ? `${Math.round(status.ramUsagePercent)} %` : '—'}
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Utilisation RAM du PC 2"
-              aria-valuenow={status.isOnline ? Math.round(status.ramUsagePercent) : 0}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.08]"
-            >
-              <div
-                className="h-full rounded-full bg-[#60CDFF] transition-all duration-300"
-                style={{
-                  width: `${status.isOnline ? Math.min(100, Math.max(0, status.ramUsagePercent)) : 0}%`,
-                }}
-              />
-            </div>
-          </div>
+          <button
+            type="button"
+            data-testid="toggle-add-monitor-btn"
+            onClick={() => {
+              setIsAddFormOpen((prev) => !prev);
+              setFormError(null);
+            }}
+            className="accent-btn inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium text-white whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+          >
+            {isAddFormOpen ? (
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            Ajouter une cible
+          </button>
         </div>
+      </header>
 
-        {/* Disques distants PC 2 */}
-        <div className="space-y-2.5">
-          <h3 className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            Disques distants &amp; Santé SMART (SSH PowerShell)
-          </h3>
-
-          {!status.isOnline || remoteDisks.length === 0 ? (
-            <p className="rounded-lg border border-white/[0.06] bg-black/20 px-4 py-3 text-sm text-slate-400">
-              Métriques disques indisponibles (PC 2 hors ligne).
-            </p>
-          ) : (
-            <ul className="space-y-3">
-              {remoteDisks.map((disk) => {
-                const tone = getDiskUsageBarTone(disk.usagePercent);
-                const barClass =
-                  tone === 'critical'
-                    ? 'bg-[#EF4444]'
-                    : tone === 'warning'
-                      ? 'bg-[#F59E0B]'
-                      : 'bg-[#60CDFF]';
-                const iconClass =
-                  tone === 'critical'
-                    ? 'text-[#F87171]'
-                    : tone === 'warning'
-                      ? 'text-[#FBBF24]'
-                      : 'text-[#60CDFF]';
-                const healthColor =
-                  disk.healthStatus === 'Critical'
-                    ? 'text-[#F87171]'
-                    : disk.healthStatus === 'Warning'
-                      ? 'text-[#FBBF24]'
-                      : 'text-emerald-400';
-
-                return (
-                  <li
-                    key={disk.driveLetter}
-                    className="rounded-lg border border-white/[0.07] bg-black/20 p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2 text-sm">
-                        <HardDrive className={`h-4 w-4 shrink-0 ${iconClass}`} aria-hidden="true" />
-                        <span className="font-semibold text-white">
-                          {disk.driveLetter} ({disk.volumeLabel})
-                        </span>
-                        <span className="text-slate-600" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="truncate text-xs text-slate-400">{disk.modelName}</span>
-                      </div>
-
-                      <span className={`text-xs font-semibold whitespace-nowrap ${healthColor}`}>
-                        SMART : {getDiskHealthLabel(disk.healthStatus)}
-                      </span>
-                    </div>
-
-                    <div
-                      role="progressbar"
-                      aria-label={`Occupation du disque distant ${disk.driveLetter}`}
-                      aria-valuenow={Math.round(disk.usagePercent)}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.08]"
-                    >
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${barClass}`}
-                        style={{ width: `${Math.min(100, Math.max(0, disk.usagePercent))}%` }}
-                      />
-                    </div>
-
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-mono text-slate-400 tabular-nums">
-                        {disk.usedSpaceGb.toFixed(1)} Go utilisés / {disk.totalSpaceGb.toFixed(0)} Go ({Math.round(disk.usagePercent)} %)
-                      </span>
-                      <span className="font-mono text-slate-200 tabular-nums">
-                        {disk.freeSpaceGb.toFixed(1)} Go libres
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      {/* Boîte de dialogue de confirmation pour les actions critiques */}
-      {pendingAction && modalCopy ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="critical-action-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      {/* Formulaire d'ajout repliable : 3 champs essentiels + MAC optionnelle si Ping */}
+      {isAddFormOpen ? (
+        <section
+          data-testid="add-monitor-form-card"
+          className="hud-card rounded-xl border border-white/[0.1] bg-white/[0.03] p-5"
         >
-          <div className="w-full max-w-md rounded-xl border border-white/[0.12] bg-[#181B22] p-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <ShieldAlert
-                  className={`h-5 w-5 shrink-0 ${
-                    modalCopy.tone === 'danger' ? 'text-[#F87171]' : 'text-[#FBBF24]'
-                  }`}
-                  aria-hidden="true"
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Nouvelle cible à surveiller</h2>
+              <p className="text-xs text-slate-400">
+                Persistée dans <span className="font-mono">%AppData%\MonDashboard\monitors.json</span> sans SSH ni clé API.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAddFormOpen(false);
+                setFormError(null);
+              }}
+              aria-label="Fermer le formulaire"
+              className="rounded-md p-1 text-slate-400 hover:bg-white/[0.08] hover:text-white"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div>
+                <label htmlFor="monitor-name" className="block text-xs font-medium text-slate-300">
+                  Nom
+                </label>
+                <input
+                  id="monitor-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setFormError(null);
+                  }}
+                  placeholder="ex. Mon API / PC Salon"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
                 />
-                <h2 id="critical-action-dialog-title" className="text-base font-semibold text-white">
-                  {modalCopy.title}
-                </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setPendingAction(null)}
-                aria-label="Fermer la confirmation"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/[0.08] hover:text-white"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+
+              <div>
+                <label htmlFor="monitor-type" className="block text-xs font-medium text-slate-300">
+                  Type
+                </label>
+                <select
+                  id="monitor-type"
+                  value={type}
+                  onChange={(e) => {
+                    setType(e.target.value as MonitorType);
+                    setFormError(null);
+                  }}
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-[#181B22] px-3 py-2 text-sm text-white focus:border-[#60CDFF] focus:outline-none"
+                >
+                  <option value="Http">Site Web (HTTP/HTTPS)</option>
+                  <option value="HealthApi">API Health (/api/health)</option>
+                  <option value="Ping">PC / Appareil (Ping)</option>
+                  <option value="Tcp">Port TCP</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="monitor-target" className="block text-xs font-medium text-slate-300">
+                  URL ou Adresse IP
+                </label>
+                <input
+                  id="monitor-target"
+                  type="text"
+                  value={target}
+                  onChange={(e) => {
+                    setTarget(e.target.value);
+                    setFormError(null);
+                  }}
+                  placeholder={getTargetPlaceholder(type)}
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
             </div>
 
-            <p className="mt-3 text-sm leading-relaxed text-slate-300">{modalCopy.description}</p>
+            {type === 'Ping' ? (
+              <div className="max-w-md" data-testid="monitor-mac-field">
+                <label
+                  htmlFor="monitor-mac"
+                  className="block text-xs font-medium text-slate-400"
+                >
+                  Adresse MAC pour Wake-on-LAN (optionnel)
+                </label>
+                <input
+                  id="monitor-mac"
+                  type="text"
+                  value={optionalMacAddress}
+                  onChange={(e) => {
+                    setOptionalMacAddress(e.target.value);
+                    setFormError(null);
+                  }}
+                  placeholder="ex. AA:BB:CC:DD:EE:FF"
+                  className="mt-1.5 w-full rounded-lg border border-white/[0.1] bg-black/25 px-3.5 py-2 font-mono text-sm text-white placeholder:text-slate-500 focus:border-[#60CDFF] focus:outline-none"
+                />
+              </div>
+            ) : null}
 
-            <div className="mt-3 rounded-lg border border-white/[0.08] bg-black/35 px-3 py-2 font-mono text-xs text-slate-300">
-              SSH ({settings.sshUsername}@{settings.mediaServerIp}) : {modalCopy.commandPreview}
-            </div>
+            {formError ? (
+              <p role="alert" className="text-xs font-medium text-amber-300">
+                {formError}
+              </p>
+            ) : null}
 
-            <div className="mt-5 flex items-center justify-end gap-2.5">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setPendingAction(null)}
-                className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 whitespace-nowrap hover:bg-white/[0.09] focus-visible:outline-2 focus-visible:outline-[#60CDFF]"
+                onClick={() => {
+                  resetForm();
+                  setIsAddFormOpen(false);
+                }}
+                className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.08]"
               >
                 Annuler
               </button>
               <button
-                type="button"
-                onClick={handleConfirmCritical}
-                className={`rounded-lg px-4 py-2 text-xs font-medium text-white whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#60CDFF] ${
-                  modalCopy.tone === 'danger'
-                    ? 'bg-[#DC2626] hover:bg-[#EF4444]'
-                    : 'bg-[#D97706] hover:bg-[#F59E0B]'
-                }`}
+                type="submit"
+                data-testid="submit-monitor-btn"
+                className="accent-btn inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white"
               >
-                {modalCopy.confirmLabel}
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Enregistrer la cible
               </button>
             </div>
-          </div>
-        </div>
+          </form>
+        </section>
       ) : null}
+
+      {/* État vide propre quand aucune cible n'est configurée */}
+      {monitors.length === 0 ? (
+        <section
+          data-testid="supervision-empty-state"
+          className="hud-card flex flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.12] bg-white/[0.02] px-6 py-14 text-center"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04]">
+            <Activity className="accent-icon h-6 w-6" aria-hidden="true" />
+          </div>
+          <h2 className="mt-4 text-base font-semibold text-white">
+            Aucune cible supervisée pour le moment
+          </h2>
+          <p className="mt-1.5 max-w-md text-sm text-slate-400">
+            Ajoutez un site web, un endpoint <span className="font-mono text-slate-300">/api/health</span>, un PC sur le réseau local ou un port TCP pour suivre sa disponibilité en temps réel.
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsAddFormOpen(true)}
+            className="accent-btn mt-5 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium text-white"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Ajouter ma première cible
+          </button>
+        </section>
+      ) : (
+        <section className="space-y-3" aria-label="Cibles supervisées">
+          {monitors.map((monitor) => {
+            const browserUrl = resolveBrowserUrl(monitor.target, monitor.type);
+            const hasDetails = monitor.healthDetails.length > 0;
+            const isExpanded = Boolean(expandedDetailsIds[monitor.id]);
+
+            return (
+              <article
+                key={monitor.id}
+                data-testid={`monitor-card-${monitor.id}`}
+                className="hud-card rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 sm:p-5 space-y-3.5"
+              >
+                {/* Ligne principale : pastille + nom + cible | latence + badge + uptime */}
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span
+                      className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${getStatusDotClass(
+                        monitor.status
+                      )}`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate text-sm font-semibold text-white">
+                          {monitor.name}
+                        </h2>
+                        <span className="rounded border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
+                          {getMonitorTypeLabel(monitor.type)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate font-mono text-xs text-slate-400">
+                        {monitor.target}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
+                    <span className="font-mono text-xs tabular-nums text-slate-300">
+                      {monitor.status === 'Down' || monitor.status === 'Pending'
+                        ? '—'
+                        : `${monitor.latencyMs} ms`}
+                    </span>
+
+                    <span
+                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeClass(
+                        monitor.status
+                      )}`}
+                    >
+                      {monitor.statusBadge}
+                    </span>
+
+                    <span className="font-mono text-xs font-semibold tabular-nums text-white">
+                      {monitor.uptimePercent.toFixed(1)} %
+                    </span>
+                  </div>
+                </div>
+
+                {/* Ligne secondaire discrète pour /api/health + détails dépliables */}
+                {monitor.healthSummary || hasDetails ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                      <span className="font-mono text-[11px] text-slate-300">
+                        {monitor.healthSummary}
+                      </span>
+                      {hasDetails ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleDetails(monitor.id)}
+                          aria-expanded={isExpanded}
+                          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-[#60CDFF] hover:bg-white/[0.06]"
+                        >
+                          <span>Détails ({monitor.healthDetails.length})</span>
+                          {isExpanded ? (
+                            <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                          )}
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {isExpanded && hasDetails ? (
+                      <div
+                        data-testid={`health-details-${monitor.id}`}
+                        className="flex flex-wrap gap-2 rounded-lg border border-white/[0.06] bg-black/25 p-2.5"
+                      >
+                        {monitor.healthDetails.map((detail) => (
+                          <div
+                            key={`${monitor.id}-${detail.name}`}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[11px]"
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                detail.isDegraded
+                                  ? 'bg-amber-400'
+                                  : detail.isHealthy
+                                    ? 'bg-emerald-400'
+                                    : 'bg-red-500'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="text-slate-300">{detail.name}</span>
+                            <span className="font-mono font-semibold text-white">
+                              {detail.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {/* Bande d'historique 30 barres verticales façon Uptime Kuma */}
+                <div className="space-y-1">
+                  <div
+                    role="img"
+                    aria-label={`Historique des 30 derniers contrôles de ${monitor.name}`}
+                    className="grid h-6 grid-cols-[repeat(30,minmax(0,1fr))] gap-1"
+                  >
+                    {monitor.history.map((slot, idx) => (
+                      <div
+                        key={`${monitor.id}-bar-${idx}`}
+                        title={`${slot.checkedAt} · ${slot.badge}${
+                          slot.latencyMs > 0 ? ` (${slot.latencyMs} ms)` : ''
+                        }`}
+                        className={`h-full rounded-[3px] transition-colors ${getHistoryBarClass(
+                          slot.status
+                        )}`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500">
+                    <span>30 derniers contrôles</span>
+                    <span className="font-mono tabular-nums">
+                      Dernier test : {monitor.lastChecked}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Actions rapides discrètes */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {browserUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenMonitorUrl(monitor, browserUrl)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/[0.08]"
+                      >
+                        <ExternalLink className="h-3 w-3 text-[#60CDFF]" aria-hidden="true" />
+                        Ouvrir
+                      </button>
+                    ) : null}
+
+                    {monitor.optionalMacAddress ? (
+                      <button
+                        type="button"
+                        onClick={() => handleWake(monitor)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/[0.08]"
+                      >
+                        <Power className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                        Allumer (WoL)
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => onRemoveMonitor(monitor.id)}
+                      aria-label={`Supprimer ${monitor.name}`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-slate-400 transition-colors hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300"
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      Supprimer
+                    </button>
+                  </div>
+
+                  {/* Outils de test d'incident pour vérifier les alertes de transition dans l'aperçu */}
+                  <div className="flex items-center gap-1 text-[10px]">
+                    <span className="mr-1 text-slate-500 hidden sm:inline">Test état :</span>
+                    {monitor.status !== 'Up' ? (
+                      <button
+                        type="button"
+                        onClick={() => onSimulateStatus(monitor.id, 'normal')}
+                        className="inline-flex items-center gap-1 rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-emerald-300 hover:bg-emerald-500/20"
+                      >
+                        <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
+                        Rétablir
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onSimulateStatus(monitor.id, 'degraded')}
+                          className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-slate-400 hover:border-amber-500/30 hover:text-amber-300"
+                        >
+                          <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                          Dégradé
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSimulateStatus(monitor.id, 'down')}
+                          className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-slate-400 hover:border-red-500/30 hover:text-red-300"
+                        >
+                          <WifiOff className="h-2.5 w-2.5" aria-hidden="true" />
+                          Coupure
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
     </div>
   );
 }

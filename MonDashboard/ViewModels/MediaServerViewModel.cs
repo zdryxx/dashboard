@@ -8,325 +8,328 @@ using MonDashboard.Services;
 
 namespace MonDashboard.ViewModels;
 
+public sealed record MonitorTypeOption(string Key, string Label, string Placeholder);
+
+/// <summary>
+/// ViewModel de la page Supervision (façon Uptime Kuma : HTTP, /api/health, Ping, TCP + Wake-on-LAN).
+/// Conserve le nom MediaServerViewModel pour maintenir la compatibilité avec la navigation existante.
+/// </summary>
 public partial class MediaServerViewModel : ObservableObject
 {
-    private readonly IMediaServerService _mediaServerService;
+    private readonly IUptimeService _uptimeService;
     private readonly ISettingsService _settingsService;
     private readonly IAlertService _alertService;
 
-    [ObservableProperty]
-    private MediaServerStatus _status = new();
+    public IReadOnlyList<MonitorTypeOption> MonitorTypeOptions { get; } =
+    [
+        new("Http", "Site Web (HTTP/HTTPS)", "https://monsite.fr"),
+        new("HealthApi", "API Health (/api/health)", "https://monsite.fr/api/health"),
+        new("Ping", "PC / Appareil (Ping)", "192.168.1.50"),
+        new("Tcp", "Port TCP", "192.168.1.50:5432")
+    ];
+
+    public ObservableCollection<MonitorItem> Monitors { get; } = new();
 
     [ObservableProperty]
-    private MediaServerConfig _config;
+    private bool _isCheckingAll;
 
     [ObservableProperty]
-    private bool _isMediaServerEnabled;
+    private bool _isAddFormOpen;
 
     [ObservableProperty]
-    private bool _isMediaServerDisabled = true;
+    private string _newName = string.Empty;
 
     [ObservableProperty]
-    private bool _isBusy;
+    private string _selectedMonitorType = "Http";
 
     [ObservableProperty]
-    private string _lastUpdatedLabel = "En attente du premier relevé...";
+    private string _newTarget = string.Empty;
 
     [ObservableProperty]
-    private string _actionFeedback = string.Empty;
+    private string _newOptionalMacAddress = string.Empty;
 
     [ObservableProperty]
-    private bool _hasActiveStreams;
+    private string _formError = string.Empty;
 
-    [ObservableProperty]
-    private bool _hasNoActiveStreams = true;
+    public bool HasFormError => !string.IsNullOrWhiteSpace(FormError);
 
-    [ObservableProperty]
-    private bool _hasRecentMovies;
+    public bool HasNoMonitors => Monitors.Count == 0;
 
-    [ObservableProperty]
-    private bool _hasNoRecentMovies = true;
+    public bool HasMonitors => Monitors.Count > 0;
 
-    [ObservableProperty]
-    private bool _hasRemoteDisks;
+    public bool IsPingTypeSelected =>
+        string.Equals(SelectedMonitorType, "Ping", StringComparison.OrdinalIgnoreCase);
 
-    [ObservableProperty]
-    private bool _hasNoRemoteDisks = true;
+    public string TargetPlaceholder =>
+        MonitorTypeOptions.FirstOrDefault(o =>
+            string.Equals(o.Key, SelectedMonitorType, StringComparison.OrdinalIgnoreCase))?.Placeholder
+        ?? "https://monsite.fr";
 
-    public ObservableCollection<ActiveStreamInfo> ActiveStreams { get; } = new();
+    public string GlobalSummaryText
+    {
+        get
+        {
+            if (Monitors.Count == 0)
+            {
+                return "Aucune cible configurée";
+            }
 
-    public ObservableCollection<RecentMovieItem> RecentMovies { get; } = new();
+            var onlineCount = Monitors.Count(m => m.Status == CheckStatus.Up);
+            var degradedCount = Monitors.Count(m => m.Status == CheckStatus.Degraded);
 
-    public ObservableCollection<DiskInfo> RemoteDisks { get; } = new();
+            if (degradedCount > 0)
+            {
+                return $"{onlineCount} / {Monitors.Count} services en ligne · {degradedCount} dégradé(s)";
+            }
+
+            return $"{onlineCount} / {Monitors.Count} services en ligne";
+        }
+    }
 
     public MediaServerViewModel(
-        IMediaServerService mediaServerService,
+        IUptimeService uptimeService,
         ISettingsService settingsService,
         IAlertService alertService)
     {
-        _mediaServerService = mediaServerService;
+        _uptimeService = uptimeService;
         _settingsService = settingsService;
         _alertService = alertService;
-        _config = _settingsService.CurrentSettings.MediaServer.Clone();
-        SyncEnabledState(_settingsService.CurrentSettings);
 
-        _mediaServerService.SnapshotUpdated += OnSnapshotUpdated;
-        _settingsService.SettingsChanged += OnSettingsChanged;
+        _uptimeService.MonitorsListChanged += OnMonitorsListChanged;
+        _uptimeService.MonitorChecked += OnMonitorChecked;
 
-        ApplySnapshot(_mediaServerService.LatestSnapshot);
+        SyncMonitorsFromService();
     }
 
-    private void SyncEnabledState(AppSettings settings)
+    partial void OnSelectedMonitorTypeChanged(string value)
     {
-        var enabled = settings.EnableMediaServer && !string.IsNullOrWhiteSpace(settings.MediaServer.IpAddress);
-        IsMediaServerEnabled = enabled;
-        IsMediaServerDisabled = !enabled;
+        OnPropertyChanged(nameof(IsPingTypeSelected));
+        OnPropertyChanged(nameof(TargetPlaceholder));
+        if (!IsPingTypeSelected)
+        {
+            NewOptionalMacAddress = string.Empty;
+        }
+    }
+
+    partial void OnFormErrorChanged(string value) => OnPropertyChanged(nameof(HasFormError));
+
+    [RelayCommand]
+    private void ToggleAddForm()
+    {
+        IsAddFormOpen = !IsAddFormOpen;
+        FormError = string.Empty;
     }
 
     [RelayCommand]
-    private void OpenSettings()
+    private void CancelAddForm()
     {
-        (Application.Current?.MainWindow as MainWindow)?.NavigateToSettings();
+        IsAddFormOpen = false;
+        FormError = string.Empty;
+        NewName = string.Empty;
+        NewTarget = string.Empty;
+        NewOptionalMacAddress = string.Empty;
     }
 
-    private void OnSnapshotUpdated(object? sender, MediaServerSnapshot snapshot)
+    [RelayCommand]
+    private void AddMonitor()
     {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess())
-        {
-            ApplySnapshot(snapshot);
-        }
-        else
-        {
-            dispatcher.InvokeAsync(() => ApplySnapshot(snapshot));
-        }
-    }
+        FormError = string.Empty;
 
-    private void OnSettingsChanged(object? sender, AppSettings settings)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess())
+        var name = (NewName ?? string.Empty).Trim();
+        var target = (NewTarget ?? string.Empty).Trim();
+        var mac = IsPingTypeSelected ? (NewOptionalMacAddress ?? string.Empty).Trim() : string.Empty;
+
+        if (string.IsNullOrWhiteSpace(name))
         {
-            Config = settings.MediaServer.Clone();
-            SyncEnabledState(settings);
+            FormError = "Indiquez un nom pour cette cible (ex. Mon Site Web ou PC Salon).";
+            return;
         }
-        else
+
+        if (string.IsNullOrWhiteSpace(target))
         {
-            dispatcher.InvokeAsync(() =>
+            FormError = $"Renseignez la cible ({TargetPlaceholder}).";
+            return;
+        }
+
+        if (string.Equals(SelectedMonitorType, "Tcp", StringComparison.OrdinalIgnoreCase) && !target.Contains(':'))
+        {
+            FormError = "Pour une sonde TCP, utilisez le format hôte:port (ex. 192.168.1.50:5432).";
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(mac))
+        {
+            var hexCount = mac.Count(Uri.IsHexDigit);
+            if (hexCount != 12)
             {
-                Config = settings.MediaServer.Clone();
-                SyncEnabledState(settings);
-            });
+                FormError = "Adresse MAC invalide (format attendu : AA:BB:CC:DD:EE:FF).";
+                return;
+            }
         }
-    }
 
-    private void ApplySnapshot(MediaServerSnapshot snapshot)
-    {
-        Status = snapshot.Status;
-        LastUpdatedLabel = $"Dernier relevé à {snapshot.LastUpdatedUtc.ToLocalTime():HH:mm:ss}";
-
-        if (!string.IsNullOrWhiteSpace(snapshot.DiagnosticMessage))
+        var config = new MonitorConfig
         {
-            ActionFeedback = snapshot.DiagnosticMessage;
-        }
+            Name = name,
+            Type = SelectedMonitorType,
+            Target = target,
+            IntervalSeconds = _settingsService.CurrentSettings.UptimeCheckIntervalSeconds,
+            OptionalMacAddress = mac,
+            NotifyOnDown = true
+        };
 
-        ActiveStreams.Clear();
-        foreach (var stream in snapshot.ActiveStreams)
-        {
-            ActiveStreams.Add(stream);
-        }
-        HasActiveStreams = ActiveStreams.Count > 0;
-        HasNoActiveStreams = ActiveStreams.Count == 0;
+        _uptimeService.AddMonitor(config);
+        _alertService.AddInfo($"Cible de supervision ajoutée : {name} ({target}).", "Supervision");
 
-        RecentMovies.Clear();
-        foreach (var movie in snapshot.RecentMovies)
-        {
-            RecentMovies.Add(movie);
-        }
-        HasRecentMovies = RecentMovies.Count > 0;
-        HasNoRecentMovies = RecentMovies.Count == 0;
-
-        RemoteDisks.Clear();
-        foreach (var disk in snapshot.RemoteDisks)
-        {
-            RemoteDisks.Add(disk);
-        }
-        HasRemoteDisks = RemoteDisks.Count > 0;
-        HasNoRemoteDisks = RemoteDisks.Count == 0;
+        NewName = string.Empty;
+        NewTarget = string.Empty;
+        NewOptionalMacAddress = string.Empty;
+        IsAddFormOpen = false;
     }
 
     [RelayCommand]
-    private async Task RefreshNowAsync()
+    private async Task CheckAllNowAsync()
     {
-        if (IsBusy)
+        if (IsCheckingAll || Monitors.Count == 0)
         {
             return;
         }
 
-        IsBusy = true;
-        ActionFeedback = "Actualisation du PC 2 en cours...";
+        IsCheckingAll = true;
         try
         {
-            await _mediaServerService.RefreshNowAsync();
-            ActionFeedback = string.Empty;
+            await _uptimeService.CheckAllNowAsync();
         }
         finally
         {
-            IsBusy = false;
+            IsCheckingAll = false;
         }
     }
 
     [RelayCommand]
-    private void OpenMediaApp()
+    private void OpenMonitorUrl(MonitorItem? item)
     {
-        var url = Config.MediaAppUrl?.Trim();
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        if (item is null || !item.CanOpenInBrowser)
         {
-            _alertService.AddWarning(
-                "URL de l'application média invalide. Vérifiez Paramètres.",
-                "Serveur Média");
+            return;
+        }
+
+        var url = _uptimeService.ResolveBrowserUrl(item.Target, item.Type);
+        if (string.IsNullOrWhiteSpace(url))
+        {
             return;
         }
 
         try
         {
-            Process.Start(new ProcessStartInfo(uri.ToString()) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
         }
         catch (Exception ex)
         {
-            _alertService.AddWarning(
-                $"Impossible d'ouvrir {uri} : {ex.Message}",
-                "Serveur Média");
+            _alertService.AddWarning($"Impossible d'ouvrir {url} : {ex.Message}", "Supervision");
         }
     }
 
     [RelayCommand]
-    private async Task WakeServerAsync()
+    private async Task WakeMonitorAsync(MonitorItem? item)
     {
-        if (IsBusy)
+        if (item is null || !item.CanWakeOnLan)
         {
             return;
         }
 
-        IsBusy = true;
-        ActionFeedback = $"Envoi du paquet magique Wake-on-LAN vers {Config.MacAddress}...";
-        try
-        {
-            var sent = await _mediaServerService.WakeServerAsync();
-            ActionFeedback = sent
-                ? $"Paquet magique envoyé à {Config.MacAddress} (255.255.255.255:9)."
-                : "Échec de l'envoi Wake-on-LAN.";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        await _uptimeService.SendWakeOnLanAsync(item.OptionalMacAddress);
     }
 
     [RelayCommand]
-    private async Task RestartVideoServiceAsync()
+    private void ToggleHealthDetails(MonitorItem? item)
     {
-        if (IsBusy)
+        if (item is null || !item.HasHealthDetails)
         {
             return;
         }
 
-        var confirmation = MessageBox.Show(
-            $"Voulez-vous redémarrer le service vidéo « {Config.VideoServiceName} » sur le PC 2 ({Config.IpAddress}) ?\n\nLes lectures en cours seront interrompues.",
-            "Confirmer le redémarrage du service",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+        item.IsDetailsExpanded = !item.IsDetailsExpanded;
+    }
 
-        if (confirmation != MessageBoxResult.Yes)
+    [RelayCommand]
+    private void RemoveMonitor(MonitorItem? item)
+    {
+        if (item is null)
         {
             return;
         }
 
-        IsBusy = true;
-        ActionFeedback = $"Redémarrage du service « {Config.VideoServiceName} » en cours...";
-        try
+        if (_uptimeService.RemoveMonitor(item.Id))
         {
-            var ok = await _mediaServerService.RestartVideoServiceAsync();
-            ActionFeedback = ok
-                ? $"Service « {Config.VideoServiceName} » redémarré."
-                : "Échec du redémarrage du service vidéo.";
-            if (ok)
+            _alertService.AddInfo($"Cible supprimée : {item.Name}.", "Supervision");
+        }
+    }
+
+    private void OnMonitorsListChanged(object? sender, EventArgs e)
+    {
+        RunOnUiThread(SyncMonitorsFromService);
+    }
+
+    private void OnMonitorChecked(object? sender, MonitorCheckedEventArgs e)
+    {
+        RunOnUiThread(() =>
+        {
+            var existing = Monitors.FirstOrDefault(m =>
+                string.Equals(m.Id, e.MonitorId, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
             {
-                await _mediaServerService.RefreshNowAsync();
+                existing.ApplyCheckResult(e.Result);
+                OnPropertyChanged(nameof(GlobalSummaryText));
+            }
+        });
+    }
+
+    private void SyncMonitorsFromService()
+    {
+        var configs = _uptimeService.GetMonitors();
+        var existingById = Monitors.ToDictionary(m => m.Id, StringComparer.OrdinalIgnoreCase);
+
+        Monitors.Clear();
+        foreach (var cfg in configs)
+        {
+            if (existingById.TryGetValue(cfg.Id, out var existing))
+            {
+                existing.Name = cfg.Name;
+                existing.Type = cfg.Type;
+                existing.Target = cfg.Target;
+                existing.IntervalSeconds = cfg.IntervalSeconds;
+                existing.OptionalMacAddress = cfg.OptionalMacAddress;
+                existing.NotifyOnDown = cfg.NotifyOnDown;
+                Monitors.Add(existing);
+            }
+            else
+            {
+                var item = MonitorItem.FromConfig(cfg);
+                var history = _uptimeService.GetHistory(cfg.Id);
+                var latest = _uptimeService.GetLatestResult(cfg.Id);
+                item.HydrateFromService(history, latest);
+                Monitors.Add(item);
             }
         }
-        finally
-        {
-            IsBusy = false;
-        }
+
+        OnPropertyChanged(nameof(HasNoMonitors));
+        OnPropertyChanged(nameof(HasMonitors));
+        OnPropertyChanged(nameof(GlobalSummaryText));
     }
 
-    [RelayCommand]
-    private async Task RestartServerAsync()
+    private static void RunOnUiThread(Action action)
     {
-        if (IsBusy)
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
         {
+            action();
             return;
         }
 
-        var confirmation = MessageBox.Show(
-            $"Voulez-vous redémarrer le Serveur Média PC 2 ({Config.IpAddress}) ?\n\nCommande exécutée : shutdown /r /t 5",
-            "Confirmer le redémarrage du PC 2",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-
-        if (confirmation != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        ActionFeedback = $"Redémarrage du PC 2 ({Config.IpAddress}) en cours...";
-        try
-        {
-            var ok = await _mediaServerService.RestartServerAsync();
-            ActionFeedback = ok
-                ? "Commande de redémarrage envoyée au PC 2 (arrêt dans 5 s)."
-                : "Échec du redémarrage distant du PC 2.";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task ShutdownServerAsync()
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-
-        var confirmation = MessageBox.Show(
-            $"Voulez-vous éteindre proprement le Serveur Média PC 2 ({Config.IpAddress}) ?\n\nCommande exécutée : shutdown /s /t 5",
-            "Confirmer l'extinction du PC 2",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-
-        if (confirmation != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        ActionFeedback = $"Extinction du PC 2 ({Config.IpAddress}) en cours...";
-        try
-        {
-            var ok = await _mediaServerService.ShutdownServerAsync();
-            ActionFeedback = ok
-                ? "Commande d'extinction envoyée au PC 2 (arrêt dans 5 s)."
-                : "Échec de l'extinction distante du PC 2.";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        _ = dispatcher.InvokeAsync(action);
     }
 }

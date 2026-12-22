@@ -128,9 +128,6 @@ public sealed class SettingsService : ISettingsService
                 var parsed = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
                 if (parsed is not null)
                 {
-                    parsed.MediaServer ??= new MediaServerConfig();
-                    parsed.MediaServer.SshPassword = UnprotectSecret(parsed.MediaServer.SshPassword);
-                    parsed.MediaServer.MediaApiKey = UnprotectSecret(parsed.MediaServer.MediaApiKey);
                     parsed.Normalize();
                     return parsed;
                 }
@@ -150,11 +147,7 @@ public sealed class SettingsService : ISettingsService
     {
         Directory.CreateDirectory(ConfigDirectoryPath);
 
-        // Chiffre les secrets sensibles via Windows DPAPI avant toute sérialisation JSON
         var diskCopy = plainSettings.Clone();
-        diskCopy.MediaServer.SshPassword = ProtectSecret(diskCopy.MediaServer.SshPassword);
-        diskCopy.MediaServer.MediaApiKey = ProtectSecret(diskCopy.MediaServer.MediaApiKey);
-
         var json = JsonSerializer.Serialize(diskCopy, JsonOptions);
         File.WriteAllText(SettingsFilePath, json, Encoding.UTF8);
     }

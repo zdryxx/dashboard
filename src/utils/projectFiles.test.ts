@@ -19,7 +19,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Models/CustomAppItem.cs',
   'MonDashboard/Models/LauncherInfo.cs',
   'MonDashboard/Models/GameItem.cs',
-  'MonDashboard/Models/MediaServerModels.cs',
+  'MonDashboard/Models/MonitorItem.cs',
   'MonDashboard/Models/RoutineModels.cs',
   'MonDashboard/Models/UpdateInfo.cs',
   'MonDashboard/Services/SettingsService.cs',
@@ -28,7 +28,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Services/HardwareService.cs',
   'MonDashboard/Services/NetworkService.cs',
   'MonDashboard/Services/AppsAndGamesService.cs',
-  'MonDashboard/Services/MediaServerService.cs',
+  'MonDashboard/Services/UptimeService.cs',
   'MonDashboard/Services/RoutineService.cs',
   'MonDashboard/Services/UpdateService.cs',
   'MonDashboard/Services/ThemeService.cs',
@@ -52,7 +52,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Views/SettingsPage.xaml.cs',
 ];
 
-test('all 46 MonDashboard Étapes 1–11 files exist and are non-empty', () => {
+test('all 46 MonDashboard Étapes 1–12 files exist and are non-empty', () => {
   for (const relativePath of EXPECTED_FILES) {
     const absolutePath = path.resolve(process.cwd(), relativePath);
     assert.ok(fs.existsSync(absolutePath), `Missing required file: ${relativePath}`);
@@ -61,26 +61,25 @@ test('all 46 MonDashboard Étapes 1–11 files exist and are non-empty', () => {
   }
 });
 
-test('MonDashboard.csproj includes v1.2.0 metadata, PerMonitorV2 HighDpiMode, SSH.NET 2025.0.0, and all NuGet packages', () => {
+test('MonDashboard.csproj includes v1.3.0 metadata, PerMonitorV2 HighDpiMode, removes SSH.NET, and keeps all required NuGet packages', () => {
   const csproj = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MonDashboard.csproj'), 'utf-8');
   assert.ok(csproj.includes('<TargetFramework>net8.0-windows</TargetFramework>'));
   assert.ok(csproj.includes('<UseWPF>true</UseWPF>'));
   assert.ok(csproj.includes('<ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>'));
   assert.ok(csproj.includes('<ApplicationManifest>app.manifest</ApplicationManifest>'));
   assert.ok(csproj.includes('<Product>MonDashboard</Product>'));
-  assert.ok(csproj.includes('<Version>1.2.0</Version>'));
-  assert.ok(csproj.includes('<Description>Dashboard système, jeux et serveur média pour Windows 11</Description>'));
+  assert.ok(csproj.includes('<Version>1.3.0</Version>'));
   assert.ok(csproj.includes('Include="WPF-UI"'));
   assert.ok(csproj.includes('Include="CommunityToolkit.Mvvm"'));
   assert.ok(csproj.includes('Include="Microsoft.Extensions.DependencyInjection"'));
   assert.ok(csproj.includes('Include="LibreHardwareMonitorLib"'));
   assert.ok(csproj.includes('Include="LiveChartsCore.SkiaSharpView.WPF"'));
-  assert.ok(csproj.includes('Include="SSH.NET" Version="2025.0.0"'));
+  assert.ok(!csproj.includes('SSH.NET'), 'SSH.NET must be removed in Étape 12');
   assert.ok(csproj.includes('Include="AudioSwitcher.AudioApi.CoreAudio"'));
   assert.ok(csproj.includes('Include="System.Security.Cryptography.ProtectedData"'));
 });
 
-test('App.xaml.cs registers all Singletons, handles --minimized, and logs unhandled crashes to crash.log', () => {
+test('App.xaml.cs registers all Singletons including IUptimeService, handles --minimized, and logs unhandled crashes to crash.log', () => {
   const appCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/App.xaml.cs'), 'utf-8');
   assert.ok(appCs.includes('AddSingleton<ISettingsService, SettingsService>()'));
   assert.ok(appCs.includes('AddSingleton<IStartupService, StartupService>()'));
@@ -89,7 +88,8 @@ test('App.xaml.cs registers all Singletons, handles --minimized, and logs unhand
   assert.ok(appCs.includes('AddSingleton<IHardwareService, HardwareService>()'));
   assert.ok(appCs.includes('AddSingleton<INetworkService, NetworkService>()'));
   assert.ok(appCs.includes('AddSingleton<IAppsAndGamesService, AppsAndGamesService>()'));
-  assert.ok(appCs.includes('AddSingleton<IMediaServerService, MediaServerService>()'));
+  assert.ok(appCs.includes('AddSingleton<IUptimeService, UptimeService>()'));
+  assert.ok(!appCs.includes('IMediaServerService'));
   assert.ok(appCs.includes('AddSingleton<IRoutineService, RoutineService>()'));
   assert.ok(appCs.includes('--minimized'));
   assert.ok(appCs.includes('DispatcherUnhandledException'));
@@ -110,7 +110,7 @@ test('SettingsService uses DPAPI CurrentUser and StartupService uses schtasks /S
   assert.ok(startupCs.includes('--minimized'));
 });
 
-test('Étape 7 fixes: app.manifest DPI removed, RoutineService uses device.Volume, Winget parser hardened, Games Tous (X), clean Overview, opt-in Media Server', () => {
+test('Étape 7 fixes: app.manifest DPI removed, RoutineService uses device.Volume, Winget parser hardened, Games Tous (X), clean Overview', () => {
   const manifest = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/app.manifest'), 'utf-8');
   assert.ok(manifest.includes('level="requireAdministrator"'));
   assert.ok(!manifest.includes('dpiAwareness'));
@@ -130,17 +130,6 @@ test('Étape 7 fixes: app.manifest DPI removed, RoutineService uses device.Volum
 
   const overviewXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/OverviewPage.xaml'), 'utf-8');
   assert.ok(!overviewXaml.includes('Tester une alerte'));
-
-  const appSettingsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/AppSettings.cs'), 'utf-8');
-  assert.ok(appSettingsCs.includes('EnableMediaServer'));
-
-  const mediaModelsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/MediaServerModels.cs'), 'utf-8');
-  assert.ok(!mediaModelsCs.includes('192.168.1.50'));
-  assert.ok(!mediaModelsCs.includes('AA:BB:CC:DD:EE:FF'));
-
-  const mediaPageXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/MediaServerPage.xaml'), 'utf-8');
-  assert.ok(mediaPageXaml.includes('Surveillance du serveur distant désactivée'));
-  assert.ok(mediaPageXaml.includes('Configurer dans les Paramètres'));
 });
 
 test('Étape 8 improvements: auto-scan GitHub/portable apps, single + button, and dynamic Kbps/Mbps formatting', () => {
@@ -335,4 +324,58 @@ test('Étape 11 Futuristic Glass HUD: dynamic dictionaries (no BlurEffect), CS01
   assert.ok(settingsXaml.includes('Futuriste (Glass HUD)'));
   assert.ok(settingsXaml.includes('Animations et transitions fluides'));
   assert.ok(settingsXaml.includes('SelectVisualStyleCommand'));
+});
+
+test('Étape 12 Supervision (Uptime Kuma + /api/health): MonitorItem, UptimeService, Supervision page, and cleaned Settings', () => {
+  const monitorCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/MonitorItem.cs'), 'utf-8');
+  for (const token of [
+    'enum CheckStatus',
+    'Pending',
+    'Degraded',
+    'HealthSummary',
+    'HealthDetails',
+    'History',
+    'OptionalMacAddress',
+    'NotifyOnDown',
+  ]) {
+    assert.ok(monitorCs.includes(token), `MonitorItem.cs missing ${token}`);
+  }
+
+  const uptimeCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/UptimeService.cs'), 'utf-8');
+  for (const token of [
+    'interface IUptimeService',
+    'monitors.json',
+    'ParseHealthApiPayload',
+    'SendWakeOnLanAsync',
+    'ResolveBrowserUrl',
+    'TcpClient',
+    'SendPingAsync',
+  ]) {
+    assert.ok(uptimeCs.includes(token), `UptimeService.cs missing ${token}`);
+  }
+
+  const mainWindowXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MainWindow.xaml'), 'utf-8');
+  assert.ok(mainWindowXaml.includes('Content="Supervision"'));
+  assert.ok(mainWindowXaml.includes('Icon="{ui:SymbolIcon Pulse24}"'));
+  assert.ok(!mainWindowXaml.includes('Content="Serveur Média"'));
+
+  const mediaPageXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/MediaServerPage.xaml'), 'utf-8');
+  assert.ok(mediaPageXaml.includes('DashboardCardStyle'));
+  assert.ok(mediaPageXaml.includes('UniformGrid Columns="30"'));
+  assert.ok(mediaPageXaml.includes('Ajouter une cible'));
+  assert.ok(mediaPageXaml.includes('Tester maintenant'));
+  assert.ok(mediaPageXaml.includes('Adresse MAC'));
+
+  const settingsXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/SettingsPage.xaml'), 'utf-8');
+  assert.ok(settingsXaml.includes('Supervision (Uptime)'));
+  assert.ok(settingsXaml.includes('UptimeCheckIntervalSeconds'));
+  assert.ok(settingsXaml.includes('NotifyOnMonitorDown'));
+  assert.ok(!settingsXaml.includes('Serveur Média (PC 2)'));
+  assert.ok(!settingsXaml.includes('SshPassword'));
+  assert.ok(!settingsXaml.includes('TestConnectionCommand'));
+
+  const settingsVmCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/ViewModels/SettingsViewModel.cs'), 'utf-8');
+  assert.ok(settingsVmCs.includes('using IThemeService = MonDashboard.Services.IThemeService;'));
+  assert.ok(settingsVmCs.includes('using ThemeService = MonDashboard.Services.ThemeService;'));
+  assert.ok(!settingsVmCs.includes('IMediaServerService'));
 });

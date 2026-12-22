@@ -27,14 +27,12 @@ public sealed class AppSettings
 
     public int HardwareRefreshSeconds { get; set; } = 2;
 
-    public int MediaRefreshSeconds { get; set; } = 15;
+    // --- Supervision (Uptime Kuma léger) ---
+    public int UptimeCheckIntervalSeconds { get; set; } = 30;
 
-    // --- Serveur Média (PC 2 Windows) ---
-    public bool EnableMediaServer { get; set; }
+    public bool NotifyOnMonitorDown { get; set; } = true;
 
-    public MediaServerConfig MediaServer { get; set; } = new();
-
-    // --- Personnalisation & Apparence (Étape 10) ---
+    // --- Personnalisation & Apparence (Étapes 10-11) ---
     public AppearanceSettings Appearance { get; set; } = new();
 
     public AppSettings Clone() => new()
@@ -49,9 +47,8 @@ public sealed class AppSettings
         DiskTempCriticalCelsius = DiskTempCriticalCelsius,
         PingTargetHost = PingTargetHost,
         HardwareRefreshSeconds = HardwareRefreshSeconds,
-        MediaRefreshSeconds = MediaRefreshSeconds,
-        EnableMediaServer = EnableMediaServer,
-        MediaServer = MediaServer.Clone(),
+        UptimeCheckIntervalSeconds = UptimeCheckIntervalSeconds,
+        NotifyOnMonitorDown = NotifyOnMonitorDown,
         Appearance = Appearance.Clone()
     };
 
@@ -61,17 +58,8 @@ public sealed class AppSettings
         CpuGpuTempWarningCelsius = Math.Clamp(CpuGpuTempWarningCelsius, 55, 105);
         DiskTempCriticalCelsius = Math.Clamp(DiskTempCriticalCelsius, 40, 80);
         HardwareRefreshSeconds = Math.Clamp(HardwareRefreshSeconds, 1, 30);
-        MediaRefreshSeconds = Math.Clamp(MediaRefreshSeconds, 5, 120);
+        UptimeCheckIntervalSeconds = Math.Clamp(UptimeCheckIntervalSeconds, 5, 300);
         PingTargetHost = string.IsNullOrWhiteSpace(PingTargetHost) ? "1.1.1.1" : PingTargetHost.Trim();
-        MediaServer ??= new MediaServerConfig();
-        MediaServer.IpAddress = (MediaServer.IpAddress ?? string.Empty).Trim();
-        MediaServer.MacAddress = (MediaServer.MacAddress ?? string.Empty).Trim().ToUpperInvariant();
-        MediaServer.MediaAppUrl = (MediaServer.MediaAppUrl ?? string.Empty).Trim();
-        MediaServer.MediaApiKey = (MediaServer.MediaApiKey ?? string.Empty).Trim();
-        MediaServer.SshUsername = (MediaServer.SshUsername ?? string.Empty).Trim();
-        MediaServer.SshPassword ??= string.Empty;
-        MediaServer.VideoServiceName = (MediaServer.VideoServiceName ?? string.Empty).Trim();
-        MediaServer.MoviesFolderPath = (MediaServer.MoviesFolderPath ?? string.Empty).Trim();
 
         Appearance ??= new AppearanceSettings();
         Appearance.Normalize();
@@ -175,7 +163,7 @@ public sealed class AppearanceSettings
         StartupPage = StartupPage?.Trim() switch
         {
             "Apps" => "Apps",
-            "MediaServer" => "MediaServer",
+            "Supervision" or "MediaServer" => "Supervision",
             "Routines" => "Routines",
             _ => "Overview"
         };
