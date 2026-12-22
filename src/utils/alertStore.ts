@@ -47,6 +47,7 @@ export interface AppearanceSettings {
   showNetworkCard: boolean;
   showLatencyCard: boolean;
   showStorageCard: boolean;
+  showSupervisionCard: boolean;
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
@@ -65,6 +66,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   showNetworkCard: true,
   showLatencyCard: true,
   showStorageCard: true,
+  showSupervisionCard: true,
 };
 
 const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
@@ -115,6 +117,7 @@ export function normalizeAppearanceSettings(
     showNetworkCard: src.showNetworkCard ?? true,
     showLatencyCard: src.showLatencyCard ?? true,
     showStorageCard: src.showStorageCard ?? true,
+    showSupervisionCard: src.showSupervisionCard ?? true,
   };
 }
 

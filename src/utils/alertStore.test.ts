@@ -101,6 +101,7 @@ test('AppearanceSettings normalization, VisualStyle, 8 accent swatches, theme re
   assert.equal(DEFAULT_APPEARANCE.backdropType, 'Mica');
   assert.equal(DEFAULT_APPEARANCE.accentColorHex, '#0078D4');
   assert.equal(DEFAULT_APPEARANCE.showCpuCard, true);
+  assert.equal(DEFAULT_APPEARANCE.showSupervisionCard, true);
 
   const normalized = normalizeAppearanceSettings({
     visualStyle: 'Invalid' as never,
@@ -112,6 +113,7 @@ test('AppearanceSettings normalization, VisualStyle, 8 accent swatches, theme re
     startupPage: 'Apps',
     compactMode: true,
     showGpuCard: false,
+    showSupervisionCard: false,
   });
 
   assert.equal(normalized.visualStyle, 'Windows11');
@@ -123,6 +125,7 @@ test('AppearanceSettings normalization, VisualStyle, 8 accent swatches, theme re
   assert.equal(normalized.startupPage, 'Apps');
   assert.equal(normalized.compactMode, true);
   assert.equal(normalized.showGpuCard, false);
+  assert.equal(normalized.showSupervisionCard, false);
   assert.equal(normalized.showCpuCard, true);
 
   const futuristic = normalizeAppearanceSettings({

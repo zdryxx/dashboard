@@ -315,7 +315,7 @@
                         Content="Mode compact (marges, paddings et graphiques réduits sur la page Accueil)"
                         IsChecked="{Binding CompactMode, Mode=TwoWay}" />
 
-                    <!-- Visibilité des 6 cartes sur l'Accueil -->
+                    <!-- Visibilité des 7 cartes sur l'Accueil -->
                     <TextBlock
                         Margin="0,0,0,8"
                         FontSize="12.5"
@@ -336,17 +336,21 @@
                             Content="Carte GPU"
                             IsChecked="{Binding ShowGpuCard, Mode=TwoWay}" />
                         <ui:ToggleSwitch
-                            Margin="0,0,12,4"
+                            Margin="0,0,12,10"
                             Content="Débit réseau"
                             IsChecked="{Binding ShowNetworkCard, Mode=TwoWay}" />
                         <ui:ToggleSwitch
-                            Margin="0,0,12,4"
+                            Margin="0,0,12,10"
                             Content="Latence"
                             IsChecked="{Binding ShowLatencyCard, Mode=TwoWay}" />
                         <ui:ToggleSwitch
-                            Margin="0,0,0,4"
+                            Margin="0,0,0,10"
                             Content="Stockage SMART"
                             IsChecked="{Binding ShowStorageCard, Mode=TwoWay}" />
+                        <ui:ToggleSwitch
+                            Margin="0,0,12,4"
+                            Content="Carte Supervision"
+                            IsChecked="{Binding ShowSupervisionCard, Mode=TwoWay}" />
                     </UniformGrid>
                 </StackPanel>
             </ui:CardExpander>

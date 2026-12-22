@@ -98,7 +98,7 @@ public sealed class AppearanceSettings
     public string AccentColorHex { get; set; } = "#0078D4";
 
     /// <summary>
-    /// Valeurs prises en charge : "Overview", "Apps", "MediaServer", "Routines".
+    /// Valeurs prises en charge : "Overview", "Apps", "Supervision", "Routines".
     /// </summary>
     public string StartupPage { get; set; } = "Overview";
 
@@ -117,6 +117,8 @@ public sealed class AppearanceSettings
 
     public bool ShowStorageCard { get; set; } = true;
 
+    public bool ShowSupervisionCard { get; set; } = true;
+
     public AppearanceSettings Clone() => new()
     {
         CustomAppTitle = CustomAppTitle,
@@ -133,7 +135,8 @@ public sealed class AppearanceSettings
         ShowGpuCard = ShowGpuCard,
         ShowNetworkCard = ShowNetworkCard,
         ShowLatencyCard = ShowLatencyCard,
-        ShowStorageCard = ShowStorageCard
+        ShowStorageCard = ShowStorageCard,
+        ShowSupervisionCard = ShowSupervisionCard
     };
 
     public void Normalize()

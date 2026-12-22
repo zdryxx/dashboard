@@ -65,11 +65,19 @@ public partial class MainWindow : FluentWindow
     }
 
     /// <summary>
-    /// Navigue directement vers la page Paramètres depuis une autre vue (ex. Serveur Média désactivé).
+    /// Navigue directement vers la page Paramètres depuis une autre vue.
     /// </summary>
     public void NavigateToSettings()
     {
         RootNavigation.Navigate(typeof(SettingsPage));
+    }
+
+    /// <summary>
+    /// Navigue directement vers la page Supervision depuis une autre vue (ex. mini-carte sur l'Accueil).
+    /// </summary>
+    public void NavigateToSupervision()
+    {
+        RootNavigation.Navigate(typeof(MediaServerPage));
     }
 
     private Type ResolveStartupPageType() =>

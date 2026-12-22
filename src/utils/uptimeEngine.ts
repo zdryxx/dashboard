@@ -766,3 +766,83 @@ export function applyCheckToMonitor(
     uptimePercent: calculateUptimePercent(nextHistory),
   };
 }
+
+export interface SupervisionOverviewSummary {
+  summaryText: string;
+  statusColorHex: string;
+  statusKind: 'up' | 'degraded' | 'down' | 'pending';
+  latencyText: string;
+  primaryTargetLabel: string;
+}
+
+export function computeSupervisionOverviewSummary(
+  monitors: MonitorItemState[]
+): SupervisionOverviewSummary {
+  if (monitors.length === 0) {
+    return {
+      summaryText: 'Aucune cible configurée',
+      statusColorHex: '#6B7280',
+      statusKind: 'pending',
+      latencyText: '—',
+      primaryTargetLabel: 'Cliquez pour ajouter une cible',
+    };
+  }
+
+  let upCount = 0;
+  let degradedCount = 0;
+  let downCount = 0;
+  let measuredTarget: MonitorItemState | null = null;
+
+  for (const monitor of monitors) {
+    if (monitor.status === 'Up') upCount += 1;
+    else if (monitor.status === 'Degraded') degradedCount += 1;
+    else if (monitor.status === 'Down') downCount += 1;
+
+    if (
+      !measuredTarget &&
+      monitor.status !== 'Pending' &&
+      monitor.status !== 'Down' &&
+      monitor.latencyMs > 0
+    ) {
+      measuredTarget = monitor;
+    }
+  }
+
+  const statusKind: SupervisionOverviewSummary['statusKind'] =
+    downCount > 0
+      ? 'down'
+      : degradedCount > 0
+        ? 'degraded'
+        : upCount > 0
+          ? 'up'
+          : 'pending';
+
+  const statusColorHex =
+    statusKind === 'down'
+      ? '#EF4444'
+      : statusKind === 'degraded'
+        ? '#F59E0B'
+        : statusKind === 'up'
+          ? '#22C55E'
+          : '#6B7280';
+
+  const summaryText =
+    downCount > 0
+      ? `${upCount} / ${monitors.length} en ligne · ${downCount} hors ligne`
+      : degradedCount > 0
+        ? `${upCount} / ${monitors.length} en ligne · ${degradedCount} dégradé(s)`
+        : `${upCount} / ${monitors.length} en ligne`;
+
+  const latencyText = measuredTarget ? `${Math.round(measuredTarget.latencyMs)} ms` : '—';
+  const primaryTargetLabel = measuredTarget
+    ? `${measuredTarget.name} · Cliquer pour ouvrir`
+    : `${monitors[0].name} · En attente de mesure`;
+
+  return {
+    summaryText,
+    statusColorHex,
+    statusKind,
+    latencyText,
+    primaryTargetLabel,
+  };
+}

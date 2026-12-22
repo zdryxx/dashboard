@@ -379,3 +379,57 @@ test('Étape 12 Supervision (Uptime Kuma + /api/health): MonitorItem, UptimeServ
   assert.ok(settingsVmCs.includes('using ThemeService = MonDashboard.Services.ThemeService;'));
   assert.ok(!settingsVmCs.includes('IMediaServerService'));
 });
+
+test('Étape 13 Supervision mini-card on Overview, ShowSupervisionCard setting, and cleaned csproj description', () => {
+  const csproj = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MonDashboard.csproj'), 'utf-8');
+  assert.ok(
+    csproj.includes(
+      '<Description>Dashboard système, logiciels, jeux et supervision réseau pour Windows 11</Description>'
+    )
+  );
+  assert.ok(csproj.includes('<Version>1.3.0</Version>'), 'Version must remain untouched for GitHub Actions');
+
+  const appSettingsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/AppSettings.cs'), 'utf-8');
+  assert.ok(appSettingsCs.includes('public bool ShowSupervisionCard { get; set; } = true;'));
+  assert.ok(appSettingsCs.includes('ShowSupervisionCard = ShowSupervisionCard'));
+
+  const overviewVmCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/ViewModels/OverviewViewModel.cs'), 'utf-8');
+  for (const token of [
+    'IUptimeService',
+    '_showSupervisionCard = true',
+    'SupervisionSummaryText',
+    'SupervisionStatusDotHex',
+    'SupervisionLatencyText',
+    'Aucune cible configurée',
+    'OpenSupervision',
+    'NavigateToSupervision',
+  ]) {
+    assert.ok(overviewVmCs.includes(token), `OverviewViewModel.cs missing ${token}`);
+  }
+
+  const overviewXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/OverviewPage.xaml'), 'utf-8');
+  for (const token of [
+    'ShowSupervisionCard',
+    'OpenSupervisionCommand',
+    'SupervisionSummaryText',
+    'SupervisionStatusDotHex',
+    'SupervisionLatencyText',
+    'DashboardCardStyle',
+  ]) {
+    assert.ok(overviewXaml.includes(token), `OverviewPage.xaml missing ${token}`);
+  }
+
+  const mainWindowCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MainWindow.xaml.cs'), 'utf-8');
+  assert.ok(mainWindowCs.includes('public void NavigateToSupervision()'));
+  assert.ok(!mainWindowCs.includes('Serveur Média'));
+
+  const settingsXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/SettingsPage.xaml'), 'utf-8');
+  assert.ok(settingsXaml.includes('Carte Supervision'));
+  assert.ok(settingsXaml.includes('ShowSupervisionCard'));
+
+  const settingsVmCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/ViewModels/SettingsViewModel.cs'), 'utf-8');
+  assert.ok(settingsVmCs.includes('_showSupervisionCard = true'));
+  assert.ok(settingsVmCs.includes('OnShowSupervisionCardChanged'));
+  assert.ok(settingsVmCs.includes('using IThemeService = MonDashboard.Services.IThemeService;'));
+  assert.ok(settingsVmCs.includes('using ThemeService = MonDashboard.Services.ThemeService;'));
+});

@@ -803,11 +803,13 @@ export default function App() {
                 appearance={liveAppearance}
                 hardware={hardware}
                 network={network}
+                monitors={monitors}
                 downloadHistory={downloadHistory}
                 uploadHistory={uploadHistory}
                 pingHistory={pingHistory}
                 simulationMode={simulationMode}
                 onChangeSimulationMode={handleChangeSimulationMode}
+                onNavigateToSupervision={() => handleSelectTab('media')}
                 onOpenCodeExplorer={() => setIsCodeModalOpen(true)}
               />
             )}

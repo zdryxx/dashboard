@@ -22,6 +22,7 @@ public partial class OverviewViewModel : ObservableObject
     private readonly INetworkService _networkService;
     private readonly ISettingsService _settingsService;
     private readonly IThemeService _themeService;
+    private readonly IUptimeService _uptimeService;
 
     private readonly ObservableCollection<double> _downloadValues = new();
     private readonly ObservableCollection<double> _uploadValues = new();
@@ -132,6 +133,22 @@ public partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private bool _showStorageCard = true;
 
+    [ObservableProperty]
+    private bool _showSupervisionCard = true;
+
+    // --- Mini-carte Supervision (Étape 13) ---
+    [ObservableProperty]
+    private string _supervisionSummaryText = "Aucune cible configurée";
+
+    [ObservableProperty]
+    private string _supervisionStatusDotHex = "#6B7280";
+
+    [ObservableProperty]
+    private string _supervisionLatencyText = "—";
+
+    [ObservableProperty]
+    private string _supervisionPrimaryTargetText = "Cliquez pour ouvrir la Supervision";
+
     public bool ShowHardwareRow => ShowCpuCard || ShowRamCard || ShowGpuCard;
 
     public int HardwareRowColumns => Math.Max(1, (ShowCpuCard ? 1 : 0) + (ShowRamCard ? 1 : 0) + (ShowGpuCard ? 1 : 0));
@@ -191,13 +208,15 @@ public partial class OverviewViewModel : ObservableObject
         IHardwareService hardwareService,
         INetworkService networkService,
         ISettingsService settingsService,
-        IThemeService themeService)
+        IThemeService themeService,
+        IUptimeService uptimeService)
     {
         _alertService = alertService;
         _hardwareService = hardwareService;
         _networkService = networkService;
         _settingsService = settingsService;
         _themeService = themeService;
+        _uptimeService = uptimeService;
 
         for (var i = 0; i < BandwidthHistoryLength; i++)
         {
@@ -280,12 +299,15 @@ public partial class OverviewViewModel : ObservableObject
 
         _hardwareService.MetricsUpdated += OnHardwareMetricsUpdated;
         _networkService.MetricsUpdated += OnNetworkMetricsUpdated;
+        _uptimeService.MonitorChecked += OnMonitorChecked;
+        _uptimeService.MonitorsListChanged += OnMonitorsListChanged;
         _settingsService.SettingsChanged += (_, settings) => RunOnUiThread(() => ApplyAppearance(settings.Appearance));
         _themeService.AppearanceChanged += (_, appearance) => RunOnUiThread(() => ApplyAppearance(appearance));
 
         ApplyAppearance(_settingsService.CurrentSettings.Appearance);
         ApplyHardwareMetrics(_hardwareService.LatestMetrics);
         ApplyNetworkMetrics(_networkService.LatestMetrics, appendChartPoints: false);
+        RefreshSupervisionSummary();
     }
 
     private void ApplyAppearance(AppearanceSettings? appearance)
@@ -303,6 +325,7 @@ public partial class OverviewViewModel : ObservableObject
         ShowNetworkCard = appearance.ShowNetworkCard;
         ShowLatencyCard = appearance.ShowLatencyCard;
         ShowStorageCard = appearance.ShowStorageCard;
+        ShowSupervisionCard = appearance.ShowSupervisionCard;
 
         UpdateChartVisualStyle(IsFuturisticStyle);
 
@@ -410,6 +433,95 @@ public partial class OverviewViewModel : ObservableObject
     private void OnNetworkMetricsUpdated(object? sender, NetworkMetrics metrics)
     {
         RunOnUiThread(() => ApplyNetworkMetrics(metrics, appendChartPoints: true));
+    }
+
+    private void OnMonitorChecked(object? sender, MonitorCheckedEventArgs e)
+    {
+        RunOnUiThread(RefreshSupervisionSummary);
+    }
+
+    private void OnMonitorsListChanged(object? sender, EventArgs e)
+    {
+        RunOnUiThread(RefreshSupervisionSummary);
+    }
+
+    private void RefreshSupervisionSummary()
+    {
+        var monitors = _uptimeService.GetMonitors();
+        if (monitors.Count == 0)
+        {
+            SupervisionSummaryText = "Aucune cible configurée";
+            SupervisionStatusDotHex = "#6B7280";
+            SupervisionLatencyText = "—";
+            SupervisionPrimaryTargetText = "Cliquez pour ajouter une cible";
+            return;
+        }
+
+        var upCount = 0;
+        var degradedCount = 0;
+        var downCount = 0;
+        MonitorConfig? latestMeasuredTarget = null;
+        MonitorCheckResult? latestMeasuredResult = null;
+
+        foreach (var monitor in monitors)
+        {
+            var latest = _uptimeService.GetLatestResult(monitor.Id);
+            var status = latest?.Status ?? CheckStatus.Pending;
+
+            switch (status)
+            {
+                case CheckStatus.Up:
+                    upCount++;
+                    break;
+                case CheckStatus.Degraded:
+                    degradedCount++;
+                    break;
+                case CheckStatus.Down:
+                    downCount++;
+                    break;
+            }
+
+            if (latest?.LatencyMs is not null &&
+                (latestMeasuredResult is null || latest.CheckedAt >= latestMeasuredResult.CheckedAt))
+            {
+                latestMeasuredResult = latest;
+                latestMeasuredTarget = monitor;
+            }
+        }
+
+        SupervisionStatusDotHex = downCount > 0
+            ? "#EF4444"
+            : degradedCount > 0
+                ? "#F59E0B"
+                : upCount > 0
+                    ? "#22C55E"
+                    : "#6B7280";
+
+        SupervisionSummaryText = downCount > 0
+            ? $"{upCount} / {monitors.Count} en ligne · {downCount} hors ligne"
+            : degradedCount > 0
+                ? $"{upCount} / {monitors.Count} en ligne · {degradedCount} dégradé(s)"
+                : $"{upCount} / {monitors.Count} en ligne";
+
+        if (latestMeasuredResult?.LatencyMs is long latencyMs && latestMeasuredTarget is not null)
+        {
+            SupervisionLatencyText = $"{latencyMs} ms";
+            SupervisionPrimaryTargetText = $"{latestMeasuredTarget.Name} · Cliquer pour ouvrir";
+        }
+        else
+        {
+            SupervisionLatencyText = "—";
+            SupervisionPrimaryTargetText = $"{monitors[0].Name} · En attente de mesure";
+        }
+    }
+
+    [RelayCommand]
+    private void OpenSupervision()
+    {
+        if (Application.Current?.MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.NavigateToSupervision();
+        }
     }
 
     private void ApplyHardwareMetrics(HardwareMetrics metrics)

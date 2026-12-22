@@ -5,6 +5,7 @@ import {
   applyCheckToMonitor,
   buildWolMagicPacket,
   calculateUptimePercent,
+  computeSupervisionOverviewSummary,
   createInitialDemoMonitors,
   createMonitorFromDraft,
   evaluateMonitorTransitionAlert,
@@ -208,4 +209,40 @@ test('calculateUptimePercent, demo monitors, and evaluateMonitorTransitionAlert 
     evaluateMonitorTransitionAlert(created, 'Up', 'Down', '503 Down', '', false),
     null
   );
+});
+
+test('computeSupervisionOverviewSummary computes global dot color, summary text, and latency accurately', () => {
+  // Empty list -> gray dot, "Aucune cible configurée", latency "—"
+  const empty = computeSupervisionOverviewSummary([]);
+  assert.equal(empty.summaryText, 'Aucune cible configurée');
+  assert.equal(empty.statusColorHex, '#6B7280');
+  assert.equal(empty.statusKind, 'pending');
+  assert.equal(empty.latencyText, '—');
+
+  // All Up -> green dot, "3 / 3 en ligne", primary target latency
+  const demos = createInitialDemoMonitors();
+  const allUp = computeSupervisionOverviewSummary(demos);
+  assert.equal(allUp.summaryText, '3 / 3 en ligne');
+  assert.equal(allUp.statusColorHex, '#22C55E');
+  assert.equal(allUp.statusKind, 'up');
+  assert.equal(allUp.latencyText, '42 ms');
+
+  // One Degraded -> orange dot
+  const withDegraded = [applyCheckToMonitor(demos[0], 'degraded'), demos[1], demos[2]];
+  const degraded = computeSupervisionOverviewSummary(withDegraded);
+  assert.equal(degraded.statusColorHex, '#F59E0B');
+  assert.equal(degraded.statusKind, 'degraded');
+  assert.ok(degraded.summaryText.includes('2 / 3 en ligne'));
+
+  // One Down + one Degraded -> red dot takes precedence
+  const withDown = [
+    applyCheckToMonitor(demos[0], 'down'),
+    applyCheckToMonitor(demos[1], 'degraded'),
+    demos[2],
+  ];
+  const down = computeSupervisionOverviewSummary(withDown);
+  assert.equal(down.statusColorHex, '#EF4444');
+  assert.equal(down.statusKind, 'down');
+  assert.ok(down.summaryText.includes('1 / 3 en ligne'));
+  assert.ok(down.summaryText.includes('1 hors ligne'));
 });

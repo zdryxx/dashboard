@@ -273,6 +273,7 @@ export function SettingsPageView({
         ShowNetworkCard: draft.appearance.showNetworkCard,
         ShowLatencyCard: draft.appearance.showLatencyCard,
         ShowStorageCard: draft.appearance.showStorageCard,
+        ShowSupervisionCard: draft.appearance.showSupervisionCard,
       },
       StartWithWindows: draft.startWithWindows,
       StartMinimizedToTray: draft.startMinimizedToTray,
@@ -598,6 +599,12 @@ export function SettingsPageView({
                   label="Stockage SMART"
                   checked={draft.appearance.showStorageCard}
                   onChange={(checked) => updateAppearance({ showStorageCard: checked })}
+                />
+                <ToggleRow
+                  id="opt-show-supervision"
+                  label="Carte Supervision"
+                  checked={draft.appearance.showSupervisionCard}
+                  onChange={(checked) => updateAppearance({ showSupervisionCard: checked })}
                 />
               </div>
             </div>

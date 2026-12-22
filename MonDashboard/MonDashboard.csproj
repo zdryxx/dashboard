@@ -14,7 +14,7 @@
     <Product>MonDashboard</Product>
     <Version>1.3.0</Version>
     <Authors>MonDashboard</Authors>
-    <Description>Dashboard système, jeux et supervision pour Windows 11</Description>
+    <Description>Dashboard système, logiciels, jeux et supervision réseau pour Windows 11</Description>
   </PropertyGroup>
 
   <!-- Évite les conflits d'espace de noms (Application, Brush, UserControl...) entre WPF et WinForms -->

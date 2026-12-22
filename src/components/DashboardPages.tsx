@@ -1,4 +1,4 @@
-import { Cpu, Gamepad2, HardDrive, MemoryStick } from 'lucide-react';
+import { Activity, ChevronRight, Cpu, Gamepad2, HardDrive, MemoryStick } from 'lucide-react';
 import { AppearanceSettings, DashboardSettings } from '../utils/alertStore';
 import {
   HardwareMetrics,
@@ -7,6 +7,10 @@ import {
   getDiskHealthLabel,
   getDiskUsageBarTone,
 } from '../utils/telemetryEngine';
+import {
+  MonitorItemState,
+  computeSupervisionOverviewSummary,
+} from '../utils/uptimeEngine';
 import { NetworkBandwidthChart, PingLatencyChart } from './TelemetryCharts';
 
 export type NavTabId = 'overview' | 'apps' | 'media' | 'routines' | 'settings';
@@ -17,11 +21,13 @@ interface OverviewPageProps {
   appearance: AppearanceSettings;
   hardware: HardwareMetrics;
   network: NetworkMetrics;
+  monitors: MonitorItemState[];
   downloadHistory: number[];
   uploadHistory: number[];
   pingHistory: (number | null)[];
   simulationMode: TelemetrySimulationMode;
   onChangeSimulationMode: (mode: TelemetrySimulationMode) => void;
+  onNavigateToSupervision: () => void;
   onOpenCodeExplorer: () => void;
 }
 
@@ -102,11 +108,13 @@ export function OverviewPage({
   appearance,
   hardware,
   network,
+  monitors,
   downloadHistory,
   uploadHistory,
   pingHistory,
   simulationMode,
   onChangeSimulationMode,
+  onNavigateToSupervision,
   onOpenCodeExplorer,
 }: OverviewPageProps) {
   const cpuHot = hardware.cpuTemperatureCelsius > settings.cpuGpuTempWarningCelsius;
@@ -114,6 +122,7 @@ export function OverviewPage({
   const ramHigh = hardware.ramUsagePercent > 85;
   const compact = appearance.compactMode;
   const isFuturistic = appearance.visualStyle === 'Futuristic';
+  const supervisionSummary = computeSupervisionOverviewSummary(monitors);
 
   const visibleHardwareCount =
     (appearance.showCpuCard ? 1 : 0) +
@@ -129,7 +138,10 @@ export function OverviewPage({
 
   const showNetworkRow = appearance.showNetworkCard || appearance.showLatencyCard;
   const anyCardVisible =
-    visibleHardwareCount > 0 || showNetworkRow || appearance.showStorageCard;
+    visibleHardwareCount > 0 ||
+    appearance.showSupervisionCard ||
+    showNetworkRow ||
+    appearance.showStorageCard;
 
   const cardPadding = compact ? 'p-3.5' : 'p-5';
   const metricTextClass = compact ? 'mt-2 text-2xl' : 'mt-3 text-3xl';
@@ -374,6 +386,71 @@ export function OverviewPage({
               </p>
             </article>
           ) : null}
+        </section>
+      ) : null}
+
+      {/* Mini-carte Supervision (cliquable vers l'onglet Supervision) */}
+      {appearance.showSupervisionCard ? (
+        <section aria-label="Résumé de la supervision">
+          <button
+            type="button"
+            data-testid="overview-card-supervision"
+            onClick={onNavigateToSupervision}
+            className={`hud-card group flex w-full items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-white/[0.03] text-left transition-colors hover:border-white/[0.16] hover:bg-white/[0.05] focus-visible:outline-2 focus-visible:outline-[#60CDFF] ${
+              compact ? 'px-4 py-3' : 'px-5 py-3.5'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span
+                data-testid="overview-supervision-dot"
+                data-status={supervisionSummary.statusKind}
+                aria-hidden="true"
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{
+                  backgroundColor: supervisionSummary.statusColorHex,
+                  boxShadow: `0 0 10px ${supervisionSummary.statusColorHex}80`,
+                }}
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Activity
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: supervisionSummary.statusColorHex }}
+                    aria-hidden="true"
+                  />
+                  <span className="hud-metric-label text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Supervision
+                  </span>
+                  <span
+                    data-testid="overview-supervision-summary"
+                    className="text-sm font-semibold text-white"
+                  >
+                    {supervisionSummary.summaryText}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-xs text-slate-400">
+                  {supervisionSummary.primaryTargetLabel}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-3">
+              <div className="text-right">
+                <span className="block text-[11px] text-slate-400">Latence</span>
+                <span
+                  data-testid="overview-supervision-latency"
+                  className="font-mono text-sm font-semibold tabular-nums"
+                  style={{ color: supervisionSummary.statusColorHex }}
+                >
+                  {supervisionSummary.latencyText}
+                </span>
+              </div>
+              <ChevronRight
+                className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-white"
+                aria-hidden="true"
+              />
+            </div>
+          </button>
         </section>
       ) : null}
 

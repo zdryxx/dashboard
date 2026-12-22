@@ -132,6 +132,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _showStorageCard = true;
 
+    [ObservableProperty]
+    private bool _showSupervisionCard = true;
+
     public string ActiveAccentLabel => UseSystemAccentColor
         ? "Couleur Windows (automatique)"
         : AccentColorHex;
@@ -254,6 +257,7 @@ public partial class SettingsViewModel : ObservableObject
             ShowNetworkCard = appearance.ShowNetworkCard;
             ShowLatencyCard = appearance.ShowLatencyCard;
             ShowStorageCard = appearance.ShowStorageCard;
+            ShowSupervisionCard = appearance.ShowSupervisionCard;
 
             StartWithWindows = settings.StartWithWindows;
             StartMinimizedToTray = settings.StartMinimizedToTray;
@@ -299,6 +303,7 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnShowNetworkCardChanged(bool value) => ApplyLiveAppearancePreview();
     partial void OnShowLatencyCardChanged(bool value) => ApplyLiveAppearancePreview();
     partial void OnShowStorageCardChanged(bool value) => ApplyLiveAppearancePreview();
+    partial void OnShowSupervisionCardChanged(bool value) => ApplyLiveAppearancePreview();
 
     partial void OnUseSystemAccentColorChanged(bool value)
     {
@@ -378,7 +383,8 @@ public partial class SettingsViewModel : ObservableObject
             ShowGpuCard = ShowGpuCard,
             ShowNetworkCard = ShowNetworkCard,
             ShowLatencyCard = ShowLatencyCard,
-            ShowStorageCard = ShowStorageCard
+            ShowStorageCard = ShowStorageCard,
+            ShowSupervisionCard = ShowSupervisionCard
         };
 
         appearance.Normalize();
