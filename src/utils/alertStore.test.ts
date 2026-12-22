@@ -129,8 +129,10 @@ test('buildSchtasksCommand, formatDpapiPreview, and simulateMediaConnectionTest 
   assert.equal(fullOk.sshSuccess, true);
 });
 
-test('AppearanceSettings normalization, 8 accent swatches, theme resolution, and startupPage routing work accurately', () => {
+test('AppearanceSettings normalization, VisualStyle, 8 accent swatches, theme resolution, and startupPage routing work accurately', () => {
   assert.equal(ACCENT_COLOR_PALETTE.length, 8);
+  assert.equal(DEFAULT_APPEARANCE.visualStyle, 'Windows11');
+  assert.equal(DEFAULT_APPEARANCE.enableSmoothAnimations, true);
   assert.equal(DEFAULT_APPEARANCE.customAppTitle, 'MonDashboard');
   assert.equal(DEFAULT_APPEARANCE.themeMode, 'Dark');
   assert.equal(DEFAULT_APPEARANCE.backdropType, 'Mica');
@@ -138,6 +140,8 @@ test('AppearanceSettings normalization, 8 accent swatches, theme resolution, and
   assert.equal(DEFAULT_APPEARANCE.showCpuCard, true);
 
   const normalized = normalizeAppearanceSettings({
+    visualStyle: 'Invalid' as never,
+    enableSmoothAnimations: false,
     customAppTitle: '   ',
     themeMode: 'Invalid' as never,
     backdropType: 'Invalid' as never,
@@ -147,6 +151,8 @@ test('AppearanceSettings normalization, 8 accent swatches, theme resolution, and
     showGpuCard: false,
   });
 
+  assert.equal(normalized.visualStyle, 'Windows11');
+  assert.equal(normalized.enableSmoothAnimations, false);
   assert.equal(normalized.customAppTitle, 'MonDashboard');
   assert.equal(normalized.themeMode, 'Dark');
   assert.equal(normalized.backdropType, 'Mica');
@@ -156,8 +162,13 @@ test('AppearanceSettings normalization, 8 accent swatches, theme resolution, and
   assert.equal(normalized.showGpuCard, false);
   assert.equal(normalized.showCpuCard, true);
 
-  const validHex = normalizeAppearanceSettings({ accentColorHex: '#10b981' });
-  assert.equal(validHex.accentColorHex, '#10B981');
+  const futuristic = normalizeAppearanceSettings({
+    visualStyle: 'Futuristic',
+    accentColorHex: '#10b981',
+  });
+  assert.equal(futuristic.visualStyle, 'Futuristic');
+  assert.equal(futuristic.enableSmoothAnimations, true);
+  assert.equal(futuristic.accentColorHex, '#10B981');
 
   assert.equal(resolveStartupTab('Overview'), 'overview');
   assert.equal(resolveStartupTab('Apps'), 'apps');

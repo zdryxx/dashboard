@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ExternalLink,
   FolderOpen,
+  LayoutGrid,
   Loader2,
   Palette,
   Plug,
@@ -17,6 +18,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Sparkles,
   Wrench,
 } from 'lucide-react';
 import {
@@ -28,6 +30,7 @@ import {
   DashboardSettings,
   StartupPageKey,
   ThemeMode,
+  VisualStyle,
   buildSchtasksCommand,
   formatDpapiPreview,
   normalizeAppearanceSettings,
@@ -44,6 +47,7 @@ import {
 
 interface SettingsPageViewProps {
   settings: DashboardSettings;
+  liveAppearance: AppearanceSettings;
   onSaveSettings: (next: DashboardSettings) => void;
   onLiveAppearanceChange: (next: AppearanceSettings) => void;
   onGenerateTestAlert: () => void;
@@ -58,12 +62,16 @@ interface SnackbarNotice {
 
 export function SettingsPageView({
   settings,
+  liveAppearance,
   onSaveSettings,
   onLiveAppearanceChange,
   onGenerateTestAlert,
   onAddAlert,
 }: SettingsPageViewProps) {
-  const [draft, setDraft] = useState<DashboardSettings>(settings);
+  const [draft, setDraft] = useState<DashboardSettings>(() => ({
+    ...settings,
+    appearance: liveAppearance,
+  }));
   const [openSections, setOpenSections] = useState({
     appearance: true,
     general: true,
@@ -95,7 +103,10 @@ export function SettingsPageView({
   );
 
   useEffect(() => {
-    setDraft(settings);
+    setDraft((prev) => ({
+      ...settings,
+      appearance: prev.appearance,
+    }));
   }, [settings]);
 
   useEffect(() => {
@@ -291,6 +302,8 @@ export function SettingsPageView({
   const dpapiJsonPreview = JSON.stringify(
     {
       Appearance: {
+        VisualStyle: draft.appearance.visualStyle,
+        EnableSmoothAnimations: draft.appearance.enableSmoothAnimations,
         CustomAppTitle: draft.appearance.customAppTitle,
         ThemeMode: draft.appearance.themeMode,
         BackdropType: draft.appearance.backdropType,
@@ -344,7 +357,7 @@ export function SettingsPageView({
       {/* Section 0 : Personnalisation & Apparence */}
       <section
         data-testid="settings-appearance-section"
-        className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]"
+        className="hud-card overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]"
       >
         <button
           type="button"
@@ -357,7 +370,7 @@ export function SettingsPageView({
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-white">Personnalisation &amp; Apparence</h2>
               <p className="text-xs text-slate-400">
-                Thème, effet de fond Windows 11, couleur d&apos;accentuation, titre personnalisé et affichage des cartes (aperçu immédiat).
+                Style visuel (Windows 11 Natif ou Futuriste Glass HUD), thème, couleur d&apos;accentuation et cartes (aperçu immédiat).
               </p>
             </div>
           </div>
@@ -371,6 +384,86 @@ export function SettingsPageView({
 
         {openSections.appearance ? (
           <div className="space-y-4 border-t border-white/[0.06] px-5 py-4">
+            {/* Sélecteur visuel 2 cartes : Windows 11 (Natif) vs Futuriste (Glass HUD) */}
+            <div className="space-y-2.5">
+              <p className="text-xs font-medium text-slate-300">Style du Dashboard</p>
+              <div
+                role="group"
+                aria-label="Style du Dashboard"
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+              >
+                {(
+                  [
+                    {
+                      id: 'Windows11' as VisualStyle,
+                      testId: 'style-card-windows11',
+                      title: 'Windows 11 (Natif)',
+                      description: 'Classique, sobre et fidèle à Fluent Design.',
+                      icon: LayoutGrid,
+                    },
+                    {
+                      id: 'Futuristic' as VisualStyle,
+                      testId: 'style-card-futuristic',
+                      title: 'Futuriste (Glass HUD)',
+                      description:
+                        'Aérien, jauges circulaires, lueurs subtiles et transitions fluides.',
+                      icon: Sparkles,
+                    },
+                  ] as const
+                ).map((option) => {
+                  const Icon = option.icon;
+                  const isSelected = draft.appearance.visualStyle === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      data-testid={option.testId}
+                      aria-pressed={isSelected}
+                      onClick={() => updateAppearance({ visualStyle: option.id })}
+                      className={`group flex items-start gap-3.5 rounded-xl border p-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-[#60CDFF] ${
+                        isSelected
+                          ? 'border-[var(--accent-bright)] bg-white/[0.06] ring-1 ring-[var(--accent-bright)]/50'
+                          : 'border-white/[0.09] bg-black/20 hover:border-white/[0.2] hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${
+                          isSelected
+                            ? 'border-[var(--accent-bright)]/40 bg-[var(--accent-color)]/20'
+                            : 'border-white/[0.08] bg-white/[0.04]'
+                        }`}
+                      >
+                        <Icon
+                          className={`h-4 w-4 ${isSelected ? 'accent-icon' : 'text-slate-400'}`}
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-white">{option.title}</span>
+                          {isSelected ? (
+                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full accent-btn">
+                              <Check className="h-3 w-3 text-white" aria-hidden="true" />
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                          {option.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <ToggleRow
+                id="opt-smooth-animations"
+                label="Animations et transitions fluides (navigation entre pages et effets de survol)"
+                checked={draft.appearance.enableSmoothAnimations}
+                onChange={(checked) => updateAppearance({ enableSmoothAnimations: checked })}
+              />
+            </div>
+
             {/* Titre personnalisé */}
             <div>
               <label
@@ -567,7 +660,7 @@ export function SettingsPageView({
       </section>
 
       {/* Section 1 : Général & Démarrage */}
-      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+      <section className="hud-card overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
         <button
           type="button"
           onClick={() => toggleSection('general')}
@@ -627,7 +720,7 @@ export function SettingsPageView({
       </section>
 
       {/* Section 2 : Monitoring & Seuils d'alerte */}
-      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+      <section className="hud-card overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
         <button
           type="button"
           onClick={() => toggleSection('monitoring')}
@@ -756,7 +849,7 @@ export function SettingsPageView({
       </section>
 
       {/* Section 3 : Serveur Média (PC 2) */}
-      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+      <section className="hud-card overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
         <button
           type="button"
           onClick={() => toggleSection('media')}
@@ -931,7 +1024,7 @@ export function SettingsPageView({
       </section>
 
       {/* Section 4 : Maintenance */}
-      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+      <section className="hud-card overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
         <button
           type="button"
           onClick={() => toggleSection('maintenance')}
@@ -1002,7 +1095,7 @@ export function SettingsPageView({
       </section>
 
       {/* Section 5 : Mises à jour de MonDashboard */}
-      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
+      <section className="hud-card overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
         <button
           type="button"
           onClick={() => toggleSection('updates')}

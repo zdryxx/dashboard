@@ -38,6 +38,8 @@ const EXPECTED_FILES = [
   'MonDashboard/ViewModels/MediaServerViewModel.cs',
   'MonDashboard/ViewModels/RoutinesViewModel.cs',
   'MonDashboard/ViewModels/SettingsViewModel.cs',
+  'MonDashboard/Themes/Windows11Style.xaml',
+  'MonDashboard/Themes/FuturisticStyle.xaml',
   'MonDashboard/Views/OverviewPage.xaml',
   'MonDashboard/Views/OverviewPage.xaml.cs',
   'MonDashboard/Views/AppsPage.xaml',
@@ -50,7 +52,7 @@ const EXPECTED_FILES = [
   'MonDashboard/Views/SettingsPage.xaml.cs',
 ];
 
-test('all 44 MonDashboard Étapes 1–10 files exist and are non-empty', () => {
+test('all 46 MonDashboard Étapes 1–11 files exist and are non-empty', () => {
   for (const relativePath of EXPECTED_FILES) {
     const absolutePath = path.resolve(process.cwd(), relativePath);
     assert.ok(fs.existsSync(absolutePath), `Missing required file: ${relativePath}`);
@@ -59,14 +61,14 @@ test('all 44 MonDashboard Étapes 1–10 files exist and are non-empty', () => {
   }
 });
 
-test('MonDashboard.csproj includes v1.1.0 metadata, PerMonitorV2 HighDpiMode, SSH.NET 2025.0.0, and all NuGet packages', () => {
+test('MonDashboard.csproj includes v1.2.0 metadata, PerMonitorV2 HighDpiMode, SSH.NET 2025.0.0, and all NuGet packages', () => {
   const csproj = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MonDashboard.csproj'), 'utf-8');
   assert.ok(csproj.includes('<TargetFramework>net8.0-windows</TargetFramework>'));
   assert.ok(csproj.includes('<UseWPF>true</UseWPF>'));
   assert.ok(csproj.includes('<ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>'));
   assert.ok(csproj.includes('<ApplicationManifest>app.manifest</ApplicationManifest>'));
   assert.ok(csproj.includes('<Product>MonDashboard</Product>'));
-  assert.ok(csproj.includes('<Version>1.1.0</Version>'));
+  assert.ok(csproj.includes('<Version>1.2.0</Version>'));
   assert.ok(csproj.includes('<Description>Dashboard système, jeux et serveur média pour Windows 11</Description>'));
   assert.ok(csproj.includes('Include="WPF-UI"'));
   assert.ok(csproj.includes('Include="CommunityToolkit.Mvvm"'));
@@ -269,4 +271,68 @@ test('Étape 10 personalization: AppearanceSettings, ThemeService, dynamic title
   assert.ok(settingsXaml.includes('SelectAccentColorCommand'));
   assert.ok(settingsXaml.includes('CompactMode'));
   assert.ok(settingsXaml.indexOf('Personnalisation &amp; Apparence') < settingsXaml.indexOf('Général &amp; Démarrage'));
+});
+
+test('Étape 11 Futuristic Glass HUD: dynamic dictionaries (no BlurEffect), CS0104 aliases, circular gauges, smooth charts, transitions, and 2-card selector', () => {
+  const appSettingsCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Models/AppSettings.cs'), 'utf-8');
+  assert.ok(appSettingsCs.includes('public string VisualStyle { get; set; } = "Windows11";'));
+  assert.ok(appSettingsCs.includes('public bool EnableSmoothAnimations { get; set; } = true;'));
+
+  const appCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/App.xaml.cs'), 'utf-8');
+  assert.ok(appCs.includes('using IThemeService = MonDashboard.Services.IThemeService;'));
+  assert.ok(appCs.includes('using ThemeService = MonDashboard.Services.ThemeService;'));
+
+  const settingsVmCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/ViewModels/SettingsViewModel.cs'), 'utf-8');
+  assert.ok(settingsVmCs.includes('using IThemeService = MonDashboard.Services.IThemeService;'));
+  assert.ok(settingsVmCs.includes('using ThemeService = MonDashboard.Services.ThemeService;'));
+  assert.ok(settingsVmCs.includes('SelectVisualStyle'));
+  assert.ok(settingsVmCs.includes('EnableSmoothAnimations'));
+
+  const mainWindowCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MainWindow.xaml.cs'), 'utf-8');
+  assert.ok(mainWindowCs.includes('using IThemeService = MonDashboard.Services.IThemeService;'));
+  assert.ok(mainWindowCs.includes('CubicEase'));
+  assert.ok(mainWindowCs.includes('TimeSpan.FromMilliseconds(180)'));
+
+  const mainWindowXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/MainWindow.xaml'), 'utf-8');
+  assert.ok(mainWindowXaml.includes('AmbientBackgroundBrush'));
+
+  const win11Dict = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Themes/Windows11Style.xaml'), 'utf-8');
+  const hudDict = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Themes/FuturisticStyle.xaml'), 'utf-8');
+  for (const key of [
+    'DashboardCardStyle',
+    'DashboardCardCornerRadius',
+    'DashboardPagePadding',
+    'AccentGlowBrush',
+    'AmbientBackgroundBrush',
+    'GlassSurfaceBrush',
+    'GlassBorderBrush',
+    'MetricNumberFontFamily',
+  ]) {
+    assert.ok(win11Dict.includes(`x:Key="${key}"`), `Windows11Style.xaml missing ${key}`);
+    assert.ok(hudDict.includes(`x:Key="${key}"`), `FuturisticStyle.xaml missing ${key}`);
+  }
+  assert.ok(!hudDict.includes('<BlurEffect'), 'FuturisticStyle.xaml must not use BlurEffect on cards');
+  assert.ok(!hudDict.includes('Property="Effect"'), 'FuturisticStyle.xaml must not attach bitmap Effect on cards');
+
+  const themeServiceCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Services/ThemeService.cs'), 'utf-8');
+  assert.ok(themeServiceCs.includes('Themes/Windows11Style.xaml'));
+  assert.ok(themeServiceCs.includes('Themes/FuturisticStyle.xaml'));
+  assert.ok(themeServiceCs.includes('AccentGlowBrush'));
+  assert.ok(themeServiceCs.includes('AmbientBackgroundBrush'));
+
+  const overviewVmCs = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/ViewModels/OverviewViewModel.cs'), 'utf-8');
+  assert.ok(overviewVmCs.includes('CpuGaugeGeometry'));
+  assert.ok(overviewVmCs.includes('LineSmoothness = 0.65;'));
+  assert.ok(overviewVmCs.includes('LinearGradientPaint'));
+
+  const overviewXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/OverviewPage.xaml'), 'utf-8');
+  assert.ok(overviewXaml.includes('DashboardCardStyle'));
+  assert.ok(overviewXaml.includes('CpuGaugeGeometry'));
+  assert.ok(overviewXaml.includes('MetricNumberFontFamily'));
+
+  const settingsXaml = fs.readFileSync(path.resolve(process.cwd(), 'MonDashboard/Views/SettingsPage.xaml'), 'utf-8');
+  assert.ok(settingsXaml.includes('Windows 11 (Natif)'));
+  assert.ok(settingsXaml.includes('Futuriste (Glass HUD)'));
+  assert.ok(settingsXaml.includes('Animations et transitions fluides'));
+  assert.ok(settingsXaml.includes('SelectVisualStyleCommand'));
 });

@@ -36,6 +36,151 @@
                 </ui:CardExpander.Header>
 
                 <StackPanel Margin="0,4,0,0">
+                    <!-- Sélecteur visuel du Style du Dashboard (2 cartes cliquables côte à côte) -->
+                    <TextBlock
+                        Margin="0,0,0,8"
+                        FontSize="12.5"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="Style du Dashboard (aperçu instantané)" />
+
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Carte 1 : Windows 11 (Natif) -->
+                        <Button
+                            Grid.Column="0"
+                            Padding="0"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{Binding SelectVisualStyleCommand}"
+                            CommandParameter="Windows11"
+                            Cursor="Hand">
+                            <Border
+                                Padding="14"
+                                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                BorderThickness="1.5"
+                                CornerRadius="10">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsWindows11VisualStyle}" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon
+                                        Grid.Column="0"
+                                        Margin="0,2,12,0"
+                                        VerticalAlignment="Top"
+                                        FontSize="22"
+                                        Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                        Symbol="Window24" />
+                                    <StackPanel Grid.Column="1">
+                                        <ui:TextBlock
+                                            FontTypography="BodyStrong"
+                                            Text="Windows 11 (Natif)" />
+                                        <TextBlock
+                                            Margin="0,3,0,0"
+                                            FontSize="12"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Text="Classique, sobre et fidèle à Fluent Design."
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ui:SymbolIcon
+                                        Grid.Column="2"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Top"
+                                        FontSize="18"
+                                        Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                        Symbol="CheckmarkCircle24"
+                                        Visibility="{Binding IsWindows11VisualStyle, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </Grid>
+                            </Border>
+                        </Button>
+
+                        <!-- Carte 2 : Futuriste (Glass HUD) -->
+                        <Button
+                            Grid.Column="2"
+                            Padding="0"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{Binding SelectVisualStyleCommand}"
+                            CommandParameter="Futuristic"
+                            Cursor="Hand">
+                            <Border
+                                Padding="14"
+                                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                BorderThickness="1.5"
+                                CornerRadius="14">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsFuturisticVisualStyle}" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon
+                                        Grid.Column="0"
+                                        Margin="0,2,12,0"
+                                        VerticalAlignment="Top"
+                                        FontSize="22"
+                                        Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                        Symbol="Sparkle24" />
+                                    <StackPanel Grid.Column="1">
+                                        <ui:TextBlock
+                                            FontTypography="BodyStrong"
+                                            Text="Futuriste (Glass HUD)" />
+                                        <TextBlock
+                                            Margin="0,3,0,0"
+                                            FontSize="12"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Text="Aérien, jauges circulaires, lueurs subtiles et transitions fluides."
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ui:SymbolIcon
+                                        Grid.Column="2"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Top"
+                                        FontSize="18"
+                                        Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                        Symbol="CheckmarkCircle24"
+                                        Visibility="{Binding IsFuturisticVisualStyle, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </Grid>
+                            </Border>
+                        </Button>
+                    </Grid>
+
+                    <!-- Animations et transitions fluides -->
+                    <ui:ToggleSwitch
+                        Margin="0,0,0,14"
+                        Content="Animations et transitions fluides (navigation entre pages et effets de survol)"
+                        IsChecked="{Binding EnableSmoothAnimations, Mode=TwoWay}" />
+
                     <!-- Titre personnalisé -->
                     <StackPanel Margin="0,0,0,14">
                         <TextBlock

@@ -13,6 +13,7 @@ export interface AlertItem {
 export type ThemeMode = 'Dark' | 'Light' | 'System';
 export type BackdropType = 'Mica' | 'Acrylic' | 'None';
 export type StartupPageKey = 'Overview' | 'Apps' | 'MediaServer' | 'Routines';
+export type VisualStyle = 'Windows11' | 'Futuristic';
 
 export interface AccentColorSwatch {
   name: string;
@@ -31,6 +32,8 @@ export const ACCENT_COLOR_PALETTE: AccentColorSwatch[] = [
 ];
 
 export interface AppearanceSettings {
+  visualStyle: VisualStyle;
+  enableSmoothAnimations: boolean;
   customAppTitle: string;
   themeMode: ThemeMode;
   backdropType: BackdropType;
@@ -47,6 +50,8 @@ export interface AppearanceSettings {
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  visualStyle: 'Windows11',
+  enableSmoothAnimations: true,
   customAppTitle: 'MonDashboard',
   themeMode: 'Dark',
   backdropType: 'Mica',
@@ -68,6 +73,8 @@ export function normalizeAppearanceSettings(
   input?: Partial<AppearanceSettings> | null
 ): AppearanceSettings {
   const src = input ?? {};
+  const visualStyle: VisualStyle =
+    src.visualStyle === 'Futuristic' ? 'Futuristic' : DEFAULT_APPEARANCE.visualStyle;
   const title = (src.customAppTitle ?? '').trim() || DEFAULT_APPEARANCE.customAppTitle;
   const themeMode: ThemeMode =
     src.themeMode === 'Dark' || src.themeMode === 'Light' || src.themeMode === 'System'
@@ -90,6 +97,8 @@ export function normalizeAppearanceSettings(
     : DEFAULT_APPEARANCE.accentColorHex;
 
   return {
+    visualStyle,
+    enableSmoothAnimations: src.enableSmoothAnimations ?? true,
     customAppTitle: title,
     themeMode,
     backdropType,

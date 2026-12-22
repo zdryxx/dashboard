@@ -1,5 +1,5 @@
 export const GITHUB_UPDATE_REPO = 'zdryxx/dashboard';
-export const CURRENT_APP_VERSION = '1.1.0';
+export const CURRENT_APP_VERSION = '1.2.0';
 export const INNO_SETUP_ARGUMENTS = '/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS';
 
 export interface GitHubReleaseAsset {
@@ -127,21 +127,21 @@ export function evaluateGitHubReleasePayload(
 
 export function createSimulatedReleaseUpdate(currentVersion: string): UpdateInfo {
   const payload: GitHubReleasePayload = {
-    tag_name: 'v1.2.0',
-    html_url: `https://github.com/${GITHUB_UPDATE_REPO}/releases/tag/v1.2.0`,
+    tag_name: 'v1.3.0',
+    html_url: `https://github.com/${GITHUB_UPDATE_REPO}/releases/tag/v1.3.0`,
     body: [
-      '• Personnalisation complète de l’interface (thème Sombre/Clair/Système, Mica/Acrylic/Uni, palette accentuation)',
-      '• Mode compact et visibilité individuelle des 6 cartes sur la page Accueil',
-      '• Système de mise à jour automatique via GitHub Releases + installeur silencieux Inno Setup',
+      '• Nouveau style visuel Futuriste (Glass HUD) avec jauges circulaires vectorielles et lueurs ambiantes',
+      '• Courbes LiveChartsCore lissées (0.65) avec remplissage dégradé vertical transparent',
+      '• Transitions fluides 180 ms entre les pages désactivables dans les Paramètres',
     ].join('\n'),
     assets: [
       {
-        name: 'MonDashboard-Portable-1.2.0.zip',
-        browser_download_url: `https://github.com/${GITHUB_UPDATE_REPO}/releases/download/v1.2.0/MonDashboard-Portable-1.2.0.zip`,
+        name: 'MonDashboard-Portable-1.3.0.zip',
+        browser_download_url: `https://github.com/${GITHUB_UPDATE_REPO}/releases/download/v1.3.0/MonDashboard-Portable-1.3.0.zip`,
       },
       {
-        name: 'MonDashboard-Setup-1.2.0.exe',
-        browser_download_url: `https://github.com/${GITHUB_UPDATE_REPO}/releases/download/v1.2.0/MonDashboard-Setup-1.2.0.exe`,
+        name: 'MonDashboard-Setup-1.3.0.exe',
+        browser_download_url: `https://github.com/${GITHUB_UPDATE_REPO}/releases/download/v1.3.0/MonDashboard-Setup-1.3.0.exe`,
       },
     ],
   };

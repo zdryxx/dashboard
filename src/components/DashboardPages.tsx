@@ -25,6 +25,78 @@ interface OverviewPageProps {
   onOpenCodeExplorer: () => void;
 }
 
+interface CircularHudGaugeProps {
+  percent: number;
+  isWarning: boolean;
+  compact: boolean;
+  testId: string;
+  ariaLabel: string;
+}
+
+function CircularHudGauge({
+  percent,
+  isWarning,
+  compact,
+  testId,
+  ariaLabel,
+}: CircularHudGaugeProps) {
+  const clamped = Math.min(100, Math.max(0, percent));
+  const size = compact ? 56 : 68;
+  const strokeWidth = compact ? 5 : 6;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - clamped / 100);
+  const strokeColor = isWarning ? '#F59E0B' : 'var(--accent-bright)';
+  const glowBg = isWarning
+    ? 'radial-gradient(circle, rgba(245,158,11,0.22) 0%, transparent 72%)'
+    : 'radial-gradient(circle, color-mix(in srgb, var(--accent-color) 24%, transparent) 0%, transparent 72%)';
+
+  return (
+    <div
+      data-testid={testId}
+      role="progressbar"
+      aria-label={ariaLabel}
+      aria-valuenow={Math.round(clamped)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className="relative flex shrink-0 items-center justify-center rounded-full"
+      style={{ width: size, height: size, background: glowBg }}
+    >
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+        aria-hidden="true"
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          strokeWidth={strokeWidth}
+          className="hud-gauge-track"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className="transition-[stroke-dashoffset] duration-300 ease-out"
+        />
+      </svg>
+      <span className="pointer-events-none absolute font-mono text-[11px] font-semibold text-white tabular-nums">
+        {Math.round(clamped)}%
+      </span>
+    </div>
+  );
+}
+
 export function OverviewPage({
   settings,
   appearance,
@@ -41,6 +113,7 @@ export function OverviewPage({
   const gpuHot = hardware.gpuTemperatureCelsius > settings.cpuGpuTempWarningCelsius;
   const ramHigh = hardware.ramUsagePercent > 85;
   const compact = appearance.compactMode;
+  const isFuturistic = appearance.visualStyle === 'Futuristic';
 
   const visibleHardwareCount =
     (appearance.showCpuCard ? 1 : 0) +
@@ -114,7 +187,7 @@ export function OverviewPage({
           {appearance.showCpuCard ? (
             <article
               data-testid="overview-card-cpu"
-              className={`rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding}`}
+              className={`hud-card rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -122,7 +195,7 @@ export function OverviewPage({
                     className={`h-4 w-4 shrink-0 ${cpuHot ? 'text-[#FBBF24]' : 'accent-icon'}`}
                     aria-hidden="true"
                   />
-                  <h2 className="truncate text-sm font-semibold text-white">CPU</h2>
+                  <h2 className="hud-metric-label truncate text-sm font-semibold text-white">CPU</h2>
                 </div>
                 <span
                   className={`font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
@@ -133,25 +206,42 @@ export function OverviewPage({
                 </span>
               </div>
 
-              <p className={`${metricTextClass} font-mono font-semibold tracking-tight text-white tabular-nums`}>
-                {Math.round(hardware.cpuUsagePercent)} %
-              </p>
+              {isFuturistic ? (
+                <div className={`${compact ? 'mt-2.5' : 'mt-3.5'} flex items-center justify-between gap-3`}>
+                  <p className="hud-metric-value text-3xl font-semibold tracking-tight text-white tabular-nums">
+                    {Math.round(hardware.cpuUsagePercent)} %
+                  </p>
+                  <CircularHudGauge
+                    percent={hardware.cpuUsagePercent}
+                    isWarning={cpuHot}
+                    compact={compact}
+                    testId="hud-gauge-cpu"
+                    ariaLabel="Utilisation CPU"
+                  />
+                </div>
+              ) : (
+                <>
+                  <p className={`${metricTextClass} font-mono font-semibold tracking-tight text-white tabular-nums`}>
+                    {Math.round(hardware.cpuUsagePercent)} %
+                  </p>
 
-              <div
-                role="progressbar"
-                aria-label="Utilisation CPU"
-                aria-valuenow={Math.round(hardware.cpuUsagePercent)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className={`${barMarginClass} h-2 w-full overflow-hidden rounded-full bg-white/[0.08]`}
-              >
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    cpuHot ? 'bg-[#F59E0B]' : 'accent-bar'
-                  }`}
-                  style={{ width: `${Math.min(100, Math.max(0, hardware.cpuUsagePercent))}%` }}
-                />
-              </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Utilisation CPU"
+                    aria-valuenow={Math.round(hardware.cpuUsagePercent)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className={`${barMarginClass} h-2 w-full overflow-hidden rounded-full bg-white/[0.08]`}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        cpuHot ? 'bg-[#F59E0B]' : 'accent-bar'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(0, hardware.cpuUsagePercent))}%` }}
+                    />
+                  </div>
+                </>
+              )}
 
               <p className={`${compact ? 'mt-2' : 'mt-3'} truncate text-xs text-slate-400`}>
                 {hardware.cpuName}
@@ -162,7 +252,7 @@ export function OverviewPage({
           {appearance.showRamCard ? (
             <article
               data-testid="overview-card-ram"
-              className={`rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding}`}
+              className={`hud-card rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -170,32 +260,49 @@ export function OverviewPage({
                     className={`h-4 w-4 shrink-0 ${ramHigh ? 'text-[#FBBF24]' : 'accent-icon'}`}
                     aria-hidden="true"
                   />
-                  <h2 className="truncate text-sm font-semibold text-white">RAM</h2>
+                  <h2 className="hud-metric-label truncate text-sm font-semibold text-white">RAM</h2>
                 </div>
                 <span className="font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
                   {hardware.ramUsedGb.toFixed(1)} / {hardware.ramTotalGb.toFixed(0)} Go
                 </span>
               </div>
 
-              <p className={`${metricTextClass} font-mono font-semibold tracking-tight text-white tabular-nums`}>
-                {Math.round(hardware.ramUsagePercent)} %
-              </p>
+              {isFuturistic ? (
+                <div className={`${compact ? 'mt-2.5' : 'mt-3.5'} flex items-center justify-between gap-3`}>
+                  <p className="hud-metric-value text-3xl font-semibold tracking-tight text-white tabular-nums">
+                    {Math.round(hardware.ramUsagePercent)} %
+                  </p>
+                  <CircularHudGauge
+                    percent={hardware.ramUsagePercent}
+                    isWarning={ramHigh}
+                    compact={compact}
+                    testId="hud-gauge-ram"
+                    ariaLabel="Utilisation RAM"
+                  />
+                </div>
+              ) : (
+                <>
+                  <p className={`${metricTextClass} font-mono font-semibold tracking-tight text-white tabular-nums`}>
+                    {Math.round(hardware.ramUsagePercent)} %
+                  </p>
 
-              <div
-                role="progressbar"
-                aria-label="Utilisation RAM"
-                aria-valuenow={Math.round(hardware.ramUsagePercent)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className={`${barMarginClass} h-2 w-full overflow-hidden rounded-full bg-white/[0.08]`}
-              >
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    ramHigh ? 'bg-[#F59E0B]' : 'accent-bar'
-                  }`}
-                  style={{ width: `${Math.min(100, Math.max(0, hardware.ramUsagePercent))}%` }}
-                />
-              </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Utilisation RAM"
+                    aria-valuenow={Math.round(hardware.ramUsagePercent)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className={`${barMarginClass} h-2 w-full overflow-hidden rounded-full bg-white/[0.08]`}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        ramHigh ? 'bg-[#F59E0B]' : 'accent-bar'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(0, hardware.ramUsagePercent))}%` }}
+                    />
+                  </div>
+                </>
+              )}
 
               <p className={`${compact ? 'mt-2' : 'mt-3'} truncate text-xs text-slate-400`}>
                 Mémoire physique utilisée / totale
@@ -206,7 +313,7 @@ export function OverviewPage({
           {appearance.showGpuCard ? (
             <article
               data-testid="overview-card-gpu"
-              className={`rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding}`}
+              className={`hud-card rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -214,7 +321,7 @@ export function OverviewPage({
                     className={`h-4 w-4 shrink-0 ${gpuHot ? 'text-[#FBBF24]' : 'accent-icon'}`}
                     aria-hidden="true"
                   />
-                  <h2 className="truncate text-sm font-semibold text-white">GPU</h2>
+                  <h2 className="hud-metric-label truncate text-sm font-semibold text-white">GPU</h2>
                 </div>
                 <span
                   className={`font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
@@ -225,25 +332,42 @@ export function OverviewPage({
                 </span>
               </div>
 
-              <p className={`${metricTextClass} font-mono font-semibold tracking-tight text-white tabular-nums`}>
-                {Math.round(hardware.gpuUsagePercent)} %
-              </p>
+              {isFuturistic ? (
+                <div className={`${compact ? 'mt-2.5' : 'mt-3.5'} flex items-center justify-between gap-3`}>
+                  <p className="hud-metric-value text-3xl font-semibold tracking-tight text-white tabular-nums">
+                    {Math.round(hardware.gpuUsagePercent)} %
+                  </p>
+                  <CircularHudGauge
+                    percent={hardware.gpuUsagePercent}
+                    isWarning={gpuHot}
+                    compact={compact}
+                    testId="hud-gauge-gpu"
+                    ariaLabel="Utilisation GPU"
+                  />
+                </div>
+              ) : (
+                <>
+                  <p className={`${metricTextClass} font-mono font-semibold tracking-tight text-white tabular-nums`}>
+                    {Math.round(hardware.gpuUsagePercent)} %
+                  </p>
 
-              <div
-                role="progressbar"
-                aria-label="Utilisation GPU"
-                aria-valuenow={Math.round(hardware.gpuUsagePercent)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className={`${barMarginClass} h-2 w-full overflow-hidden rounded-full bg-white/[0.08]`}
-              >
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    gpuHot ? 'bg-[#F59E0B]' : 'accent-bar'
-                  }`}
-                  style={{ width: `${Math.min(100, Math.max(0, hardware.gpuUsagePercent))}%` }}
-                />
-              </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Utilisation GPU"
+                    aria-valuenow={Math.round(hardware.gpuUsagePercent)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className={`${barMarginClass} h-2 w-full overflow-hidden rounded-full bg-white/[0.08]`}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        gpuHot ? 'bg-[#F59E0B]' : 'accent-bar'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(0, hardware.gpuUsagePercent))}%` }}
+                    />
+                  </div>
+                </>
+              )}
 
               <p className={`${compact ? 'mt-2' : 'mt-3'} truncate text-xs text-slate-400`}>
                 {hardware.gpuName}
@@ -262,7 +386,7 @@ export function OverviewPage({
           {appearance.showNetworkCard ? (
             <article
               data-testid="overview-card-network"
-              className={`rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding} ${
+              className={`hud-card rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding} ${
                 appearance.showLatencyCard ? 'lg:col-span-7' : 'lg:col-span-12'
               }`}
             >
@@ -285,6 +409,7 @@ export function OverviewPage({
                 <NetworkBandwidthChart
                   downloadValues={downloadHistory}
                   uploadValues={uploadHistory}
+                  smooth={isFuturistic}
                   ariaLabel="Graphique temps réel du débit réseau descendant et montant (Kbps / Mbps)"
                 />
               </div>
@@ -294,7 +419,7 @@ export function OverviewPage({
           {appearance.showLatencyCard ? (
             <article
               data-testid="overview-card-latency"
-              className={`rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding} ${
+              className={`hud-card rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding} ${
                 appearance.showNetworkCard ? 'lg:col-span-5' : 'lg:col-span-12'
               }`}
             >
@@ -312,13 +437,13 @@ export function OverviewPage({
               <div className="mb-3 grid grid-cols-2 gap-3">
                 <div>
                   <span className="block text-xs text-slate-400">Ping actuel</span>
-                  <span className="font-mono text-xl font-semibold text-[#A78BFA] tabular-nums">
+                  <span className="hud-metric-value font-mono text-xl font-semibold text-[#A78BFA] tabular-nums">
                     {network.pingMs !== null ? `${Math.round(network.pingMs)} ms` : 'Échec'}
                   </span>
                 </div>
                 <div>
                   <span className="block text-xs text-slate-400">Perte (20 pings)</span>
-                  <span className={`font-mono text-xl font-semibold tabular-nums ${packetLossColor}`}>
+                  <span className={`hud-metric-value font-mono text-xl font-semibold tabular-nums ${packetLossColor}`}>
                     {network.packetLossPercent.toFixed(1)} %
                   </span>
                 </div>
@@ -327,6 +452,7 @@ export function OverviewPage({
               <div className={compact ? '[&_svg]:h-24' : ''}>
                 <PingLatencyChart
                   values={pingHistory}
+                  smooth={isFuturistic}
                   ariaLabel={`Graphique de latence Ping ${network.pingTarget} en millisecondes`}
                 />
               </div>
@@ -340,7 +466,7 @@ export function OverviewPage({
         <section
           data-testid="overview-card-storage"
           aria-labelledby="smart-disks-heading"
-          className={`rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding}`}
+          className={`hud-card rounded-xl border border-white/[0.08] bg-white/[0.03] ${cardPadding}`}
         >
           <div className={`${compact ? 'mb-2.5' : 'mb-4'} flex flex-wrap items-center justify-between gap-2`}>
             <div>

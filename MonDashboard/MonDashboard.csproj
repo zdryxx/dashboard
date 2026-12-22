@@ -12,7 +12,7 @@
     <AssemblyName>MonDashboard</AssemblyName>
     <RootNamespace>MonDashboard</RootNamespace>
     <Product>MonDashboard</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>MonDashboard</Authors>
     <Description>Dashboard système, jeux et serveur média pour Windows 11</Description>
   </PropertyGroup>

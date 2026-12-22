@@ -86,6 +86,16 @@ public sealed class AppearanceSettings
     public string CustomAppTitle { get; set; } = "MonDashboard";
 
     /// <summary>
+    /// Style visuel global : "Windows11" (Natif Fluent) ou "Futuristic" (Glass HUD).
+    /// </summary>
+    public string VisualStyle { get; set; } = "Windows11";
+
+    /// <summary>
+    /// Active les animations et transitions fluides entre pages et éléments visuels.
+    /// </summary>
+    public bool EnableSmoothAnimations { get; set; } = true;
+
+    /// <summary>
     /// Valeurs prises en charge : "Dark", "Light", "System".
     /// </summary>
     public string ThemeMode { get; set; } = "Dark";
@@ -122,6 +132,8 @@ public sealed class AppearanceSettings
     public AppearanceSettings Clone() => new()
     {
         CustomAppTitle = CustomAppTitle,
+        VisualStyle = VisualStyle,
+        EnableSmoothAnimations = EnableSmoothAnimations,
         ThemeMode = ThemeMode,
         BackdropType = BackdropType,
         UseSystemAccentColor = UseSystemAccentColor,
@@ -141,6 +153,10 @@ public sealed class AppearanceSettings
         CustomAppTitle = string.IsNullOrWhiteSpace(CustomAppTitle)
             ? "MonDashboard"
             : CustomAppTitle.Trim();
+
+        VisualStyle = string.Equals(VisualStyle?.Trim(), "Futuristic", StringComparison.OrdinalIgnoreCase)
+            ? "Futuristic"
+            : "Windows11";
 
         ThemeMode = ThemeMode?.Trim() switch
         {

@@ -28,9 +28,10 @@
                 Columns="{Binding HardwareRowColumns}"
                 Visibility="{Binding ShowHardwareRow, Converter={StaticResource BoolToVisibilityConverter}}">
                 <!-- Carte CPU -->
-                <ui:Card
+                <Border
                     Margin="{Binding CardSideMargin}"
                     Padding="{Binding CardPadding}"
+                    Style="{DynamicResource DashboardCardStyle}"
                     Visibility="{Binding ShowCpuCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
                         <Grid Margin="0,0,0,10">
@@ -41,50 +42,95 @@
                             <StackPanel Grid.Column="0" Orientation="Horizontal">
                                 <ui:SymbolIcon
                                     Margin="0,0,8,0"
-                                    FontSize="18"
+                                    FontSize="17"
                                     Foreground="{Binding CpuAccentHex}"
                                     Symbol="Desktop24" />
-                                <ui:TextBlock
+                                <TextBlock
                                     VerticalAlignment="Center"
-                                    FontTypography="BodyStrong"
-                                    Text="CPU" />
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="C P U" />
                             </StackPanel>
                             <TextBlock
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
-                                FontFamily="Consolas"
+                                FontFamily="{DynamicResource MetricNumberFontFamily}"
                                 FontSize="13"
                                 FontWeight="SemiBold"
                                 Foreground="{Binding CpuAccentHex}"
                                 Text="{Binding CpuTemperatureText}" />
                         </Grid>
 
-                        <TextBlock
-                            FontFamily="Consolas"
-                            FontSize="{Binding MetricValueFontSize}"
-                            FontWeight="SemiBold"
-                            Text="{Binding CpuUsagePercent, StringFormat='{}{0:F0} %'}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock
+                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
+                                    FontSize="{Binding MetricValueFontSize}"
+                                    FontWeight="SemiBold"
+                                    Text="{Binding CpuUsagePercent, StringFormat='{}{0:F0} %'}" />
+                            </StackPanel>
+
+                            <!-- Jauge circulaire vectorielle (Style Futuriste / Glass HUD) -->
+                            <Viewbox
+                                Grid.Column="1"
+                                Width="{Binding GaugeSize}"
+                                Height="{Binding GaugeSize}"
+                                Margin="10,0,0,0"
+                                Visibility="{Binding IsFuturisticStyle, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Canvas Width="68" Height="68">
+                                    <Ellipse
+                                        Canvas.Left="3"
+                                        Canvas.Top="3"
+                                        Width="62"
+                                        Height="62"
+                                        Fill="{DynamicResource AccentGlowBrush}" />
+                                    <Ellipse
+                                        Canvas.Left="7"
+                                        Canvas.Top="7"
+                                        Width="54"
+                                        Height="54"
+                                        Stroke="#24FFFFFF"
+                                        StrokeThickness="4.5" />
+                                    <Path
+                                        Data="{Binding CpuGaugeGeometry}"
+                                        Stroke="{Binding CpuAccentHex}"
+                                        StrokeEndLineCap="Round"
+                                        StrokeStartLineCap="Round"
+                                        StrokeThickness="4.5" />
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
+
+                        <!-- Barre horizontale classique (Style Windows 11 Natif) -->
                         <ProgressBar
                             Height="8"
                             Margin="0,12,0,10"
                             Foreground="{Binding CpuAccentHex}"
                             Maximum="100"
                             Minimum="0"
+                            Visibility="{Binding IsWindows11Style, Converter={StaticResource BoolToVisibilityConverter}}"
                             Value="{Binding CpuUsagePercent}" />
 
                         <TextBlock
+                            Margin="0,10,0,0"
                             FontSize="12"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="{Binding CpuName}"
                             TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                </ui:Card>
+                </Border>
 
                 <!-- Carte RAM -->
-                <ui:Card
+                <Border
                     Margin="{Binding CardSideMargin}"
                     Padding="{Binding CardPadding}"
+                    Style="{DynamicResource DashboardCardStyle}"
                     Visibility="{Binding ShowRamCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
                         <Grid Margin="0,0,0,10">
@@ -95,48 +141,93 @@
                             <StackPanel Grid.Column="0" Orientation="Horizontal">
                                 <ui:SymbolIcon
                                     Margin="0,0,8,0"
-                                    FontSize="18"
+                                    FontSize="17"
                                     Foreground="{Binding RamAccentHex}"
                                     Symbol="Apps24" />
-                                <ui:TextBlock
+                                <TextBlock
                                     VerticalAlignment="Center"
-                                    FontTypography="BodyStrong"
-                                    Text="RAM" />
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="R A M" />
                             </StackPanel>
                             <TextBlock
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
-                                FontFamily="Consolas"
+                                FontFamily="{DynamicResource MetricNumberFontFamily}"
                                 FontSize="12.5"
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{Binding RamDetailText}" />
                         </Grid>
 
-                        <TextBlock
-                            FontFamily="Consolas"
-                            FontSize="{Binding MetricValueFontSize}"
-                            FontWeight="SemiBold"
-                            Text="{Binding RamUsagePercent, StringFormat='{}{0:F0} %'}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock
+                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
+                                    FontSize="{Binding MetricValueFontSize}"
+                                    FontWeight="SemiBold"
+                                    Text="{Binding RamUsagePercent, StringFormat='{}{0:F0} %'}" />
+                            </StackPanel>
+
+                            <!-- Jauge circulaire vectorielle (Style Futuriste / Glass HUD) -->
+                            <Viewbox
+                                Grid.Column="1"
+                                Width="{Binding GaugeSize}"
+                                Height="{Binding GaugeSize}"
+                                Margin="10,0,0,0"
+                                Visibility="{Binding IsFuturisticStyle, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Canvas Width="68" Height="68">
+                                    <Ellipse
+                                        Canvas.Left="3"
+                                        Canvas.Top="3"
+                                        Width="62"
+                                        Height="62"
+                                        Fill="{DynamicResource AccentGlowBrush}" />
+                                    <Ellipse
+                                        Canvas.Left="7"
+                                        Canvas.Top="7"
+                                        Width="54"
+                                        Height="54"
+                                        Stroke="#24FFFFFF"
+                                        StrokeThickness="4.5" />
+                                    <Path
+                                        Data="{Binding RamGaugeGeometry}"
+                                        Stroke="{Binding RamAccentHex}"
+                                        StrokeEndLineCap="Round"
+                                        StrokeStartLineCap="Round"
+                                        StrokeThickness="4.5" />
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
+
+                        <!-- Barre horizontale classique (Style Windows 11 Natif) -->
                         <ProgressBar
                             Height="8"
                             Margin="0,12,0,10"
                             Foreground="{Binding RamAccentHex}"
                             Maximum="100"
                             Minimum="0"
+                            Visibility="{Binding IsWindows11Style, Converter={StaticResource BoolToVisibilityConverter}}"
                             Value="{Binding RamUsagePercent}" />
 
                         <TextBlock
+                            Margin="0,10,0,0"
                             FontSize="12"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="Mémoire physique utilisée / totale" />
                     </StackPanel>
-                </ui:Card>
+                </Border>
 
                 <!-- Carte GPU -->
-                <ui:Card
+                <Border
                     Margin="{Binding CardSideMargin}"
                     Padding="{Binding CardPadding}"
+                    Style="{DynamicResource DashboardCardStyle}"
                     Visibility="{Binding ShowGpuCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
                         <Grid Margin="0,0,0,10">
@@ -147,45 +238,89 @@
                             <StackPanel Grid.Column="0" Orientation="Horizontal">
                                 <ui:SymbolIcon
                                     Margin="0,0,8,0"
-                                    FontSize="18"
+                                    FontSize="17"
                                     Foreground="{Binding GpuAccentHex}"
                                     Symbol="Games24" />
-                                <ui:TextBlock
+                                <TextBlock
                                     VerticalAlignment="Center"
-                                    FontTypography="BodyStrong"
-                                    Text="GPU" />
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="G P U" />
                             </StackPanel>
                             <TextBlock
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
-                                FontFamily="Consolas"
+                                FontFamily="{DynamicResource MetricNumberFontFamily}"
                                 FontSize="13"
                                 FontWeight="SemiBold"
                                 Foreground="{Binding GpuAccentHex}"
                                 Text="{Binding GpuTemperatureText}" />
                         </Grid>
 
-                        <TextBlock
-                            FontFamily="Consolas"
-                            FontSize="{Binding MetricValueFontSize}"
-                            FontWeight="SemiBold"
-                            Text="{Binding GpuUsagePercent, StringFormat='{}{0:F0} %'}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock
+                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
+                                    FontSize="{Binding MetricValueFontSize}"
+                                    FontWeight="SemiBold"
+                                    Text="{Binding GpuUsagePercent, StringFormat='{}{0:F0} %'}" />
+                            </StackPanel>
+
+                            <!-- Jauge circulaire vectorielle (Style Futuriste / Glass HUD) -->
+                            <Viewbox
+                                Grid.Column="1"
+                                Width="{Binding GaugeSize}"
+                                Height="{Binding GaugeSize}"
+                                Margin="10,0,0,0"
+                                Visibility="{Binding IsFuturisticStyle, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Canvas Width="68" Height="68">
+                                    <Ellipse
+                                        Canvas.Left="3"
+                                        Canvas.Top="3"
+                                        Width="62"
+                                        Height="62"
+                                        Fill="{DynamicResource AccentGlowBrush}" />
+                                    <Ellipse
+                                        Canvas.Left="7"
+                                        Canvas.Top="7"
+                                        Width="54"
+                                        Height="54"
+                                        Stroke="#24FFFFFF"
+                                        StrokeThickness="4.5" />
+                                    <Path
+                                        Data="{Binding GpuGaugeGeometry}"
+                                        Stroke="{Binding GpuAccentHex}"
+                                        StrokeEndLineCap="Round"
+                                        StrokeStartLineCap="Round"
+                                        StrokeThickness="4.5" />
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
+
+                        <!-- Barre horizontale classique (Style Windows 11 Natif) -->
                         <ProgressBar
                             Height="8"
                             Margin="0,12,0,10"
                             Foreground="{Binding GpuAccentHex}"
                             Maximum="100"
                             Minimum="0"
+                            Visibility="{Binding IsWindows11Style, Converter={StaticResource BoolToVisibilityConverter}}"
                             Value="{Binding GpuUsagePercent}" />
 
                         <TextBlock
+                            Margin="0,10,0,0"
                             FontSize="12"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="{Binding GpuName}"
                             TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                </ui:Card>
+                </Border>
             </UniformGrid>
 
             <!-- Ligne 2 : Graphique débit réseau (LiveChartsCore) + Latence / Perte de paquets -->
@@ -199,9 +334,10 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Débit réseau Up/Down -->
-                <ui:Card
+                <Border
                     Grid.Column="0"
                     Padding="{Binding CardPadding}"
+                    Style="{DynamicResource DashboardCardStyle}"
                     Visibility="{Binding ShowNetworkCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -230,12 +366,12 @@
                                 Orientation="Horizontal">
                                 <TextBlock
                                     Margin="0,0,14,0"
-                                    FontFamily="Consolas"
+                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
                                     FontSize="12.5"
                                     Foreground="#60CDFF"
                                     Text="{Binding DownloadText, StringFormat='↓ {0}'}" />
                                 <TextBlock
-                                    FontFamily="Consolas"
+                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
                                     FontSize="12.5"
                                     Foreground="#34D399"
                                     Text="{Binding UploadText, StringFormat='↑ {0}'}" />
@@ -250,12 +386,13 @@
                             XAxes="{Binding HiddenXAxes}"
                             YAxes="{Binding NetworkYAxes}" />
                     </Grid>
-                </ui:Card>
+                </Border>
 
                 <!-- Latence Ping 1.1.1.1 & Perte de paquets -->
-                <ui:Card
+                <Border
                     Grid.Column="2"
                     Padding="{Binding CardPadding}"
+                    Style="{DynamicResource DashboardCardStyle}"
                     Visibility="{Binding ShowLatencyCard, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -285,7 +422,7 @@
                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                     Text="Ping actuel" />
                                 <TextBlock
-                                    FontFamily="Consolas"
+                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
                                     FontSize="20"
                                     FontWeight="SemiBold"
                                     Foreground="#A78BFA"
@@ -298,7 +435,7 @@
                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                     Text="Perte (20 pings)" />
                                 <TextBlock
-                                    FontFamily="Consolas"
+                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
                                     FontSize="20"
                                     FontWeight="SemiBold"
                                     Foreground="{Binding PacketLossColorHex}"
@@ -314,12 +451,13 @@
                             XAxes="{Binding HiddenXAxes}"
                             YAxes="{Binding PingYAxes}" />
                     </Grid>
-                </ui:Card>
+                </Border>
             </Grid>
 
             <!-- Ligne 3 : Disques locaux, occupation et santé SMART -->
-            <ui:Card
+            <Border
                 Padding="{Binding CardPadding}"
+                Style="{DynamicResource DashboardCardStyle}"
                 Visibility="{Binding ShowStorageCard, Converter={StaticResource BoolToVisibilityConverter}}">
                 <StackPanel>
                     <Grid Margin="0,0,0,14">
@@ -346,7 +484,7 @@
                                     Background="{DynamicResource ControlFillColorDefaultBrush}"
                                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="6">
+                                    CornerRadius="10">
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
@@ -391,7 +529,7 @@
                                                 <TextBlock
                                                     Margin="0,0,12,0"
                                                     VerticalAlignment="Center"
-                                                    FontFamily="Consolas"
+                                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
                                                     FontSize="12.5"
                                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                     Text="{Binding FormattedTemperature}" />
@@ -420,13 +558,13 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock
                                                 Grid.Column="0"
-                                                FontFamily="Consolas"
+                                                FontFamily="{DynamicResource MetricNumberFontFamily}"
                                                 FontSize="12"
                                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                 Text="{Binding FormattedSpaceSummary}" />
                                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                 <TextBlock
-                                                    FontFamily="Consolas"
+                                                    FontFamily="{DynamicResource MetricNumberFontFamily}"
                                                     FontSize="12"
                                                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                                     Text="{Binding FormattedFreeSpace}" />
@@ -453,7 +591,7 @@
                         Text="Lecture initiale des volumes locaux et des capteurs SMART en cours..."
                         Visibility="{Binding HasNoDisks, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
-            </ui:Card>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Page>

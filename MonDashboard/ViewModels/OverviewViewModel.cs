@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
@@ -25,6 +26,9 @@ public partial class OverviewViewModel : ObservableObject
     private readonly ObservableCollection<double> _downloadValues = new();
     private readonly ObservableCollection<double> _uploadValues = new();
     private readonly ObservableCollection<double> _pingValues = new();
+    private readonly LineSeries<double> _downloadSeries;
+    private readonly LineSeries<double> _uploadSeries;
+    private readonly LineSeries<double> _pingSeries;
 
     private int _testAlertCounter;
     private DateTime _lastPingSampleTimestamp = DateTime.MinValue;
@@ -92,7 +96,21 @@ public partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private int _generatedTestAlertsCount;
 
-    // --- Personnalisation de l'Accueil (Étape 10) ---
+    // --- Personnalisation de l'Accueil (Étapes 10 & 11) ---
+    [ObservableProperty]
+    private bool _isFuturisticStyle;
+
+    public bool IsWindows11Style => !IsFuturisticStyle;
+
+    [ObservableProperty]
+    private Geometry? _cpuGaugeGeometry;
+
+    [ObservableProperty]
+    private Geometry? _ramGaugeGeometry;
+
+    [ObservableProperty]
+    private Geometry? _gpuGaugeGeometry;
+
     [ObservableProperty]
     private bool _compactMode;
 
@@ -146,6 +164,8 @@ public partial class OverviewViewModel : ObservableObject
 
     public double MetricValueFontSize => CompactMode ? 22 : 28;
 
+    public double GaugeSize => CompactMode ? 54 : 66;
+
     public double NetworkChartHeight => CompactMode ? 150 : 195;
 
     public double PingChartHeight => CompactMode ? 115 : 150;
@@ -190,42 +210,40 @@ public partial class OverviewViewModel : ObservableObject
             _pingValues.Add(0);
         }
 
-        NetworkSeries = new ISeries[]
+        _downloadSeries = new LineSeries<double>
         {
-            new LineSeries<double>
-            {
-                Name = "Descendant",
-                Values = _downloadValues,
-                Stroke = new SolidColorPaint(SKColor.Parse("#60CDFF"), 2),
-                Fill = new SolidColorPaint(SKColor.Parse("#60CDFF").WithAlpha(36)),
-                GeometrySize = 0,
-                LineSmoothness = 0.35,
-                YToolTipLabelFormatter = point => NetworkService.FormatSpeed(point.Coordinate.PrimaryValue)
-            },
-            new LineSeries<double>
-            {
-                Name = "Montant",
-                Values = _uploadValues,
-                Stroke = new SolidColorPaint(SKColor.Parse("#34D399"), 2),
-                Fill = new SolidColorPaint(SKColor.Parse("#34D399").WithAlpha(24)),
-                GeometrySize = 0,
-                LineSmoothness = 0.35,
-                YToolTipLabelFormatter = point => NetworkService.FormatSpeed(point.Coordinate.PrimaryValue)
-            }
+            Name = "Descendant",
+            Values = _downloadValues,
+            Stroke = new SolidColorPaint(SKColor.Parse("#60CDFF"), 2),
+            Fill = new SolidColorPaint(SKColor.Parse("#60CDFF").WithAlpha(36)),
+            GeometrySize = 0,
+            LineSmoothness = 0.35,
+            YToolTipLabelFormatter = point => NetworkService.FormatSpeed(point.Coordinate.PrimaryValue)
         };
 
-        PingSeries = new ISeries[]
+        _uploadSeries = new LineSeries<double>
         {
-            new LineSeries<double>
-            {
-                Name = "Ping 1.1.1.1 (ms)",
-                Values = _pingValues,
-                Stroke = new SolidColorPaint(SKColor.Parse("#A78BFA"), 2),
-                Fill = new SolidColorPaint(SKColor.Parse("#A78BFA").WithAlpha(32)),
-                GeometrySize = 0,
-                LineSmoothness = 0.25
-            }
+            Name = "Montant",
+            Values = _uploadValues,
+            Stroke = new SolidColorPaint(SKColor.Parse("#34D399"), 2),
+            Fill = new SolidColorPaint(SKColor.Parse("#34D399").WithAlpha(24)),
+            GeometrySize = 0,
+            LineSmoothness = 0.35,
+            YToolTipLabelFormatter = point => NetworkService.FormatSpeed(point.Coordinate.PrimaryValue)
         };
+
+        _pingSeries = new LineSeries<double>
+        {
+            Name = "Ping 1.1.1.1 (ms)",
+            Values = _pingValues,
+            Stroke = new SolidColorPaint(SKColor.Parse("#A78BFA"), 2),
+            Fill = new SolidColorPaint(SKColor.Parse("#A78BFA").WithAlpha(32)),
+            GeometrySize = 0,
+            LineSmoothness = 0.25
+        };
+
+        NetworkSeries = new ISeries[] { _downloadSeries, _uploadSeries };
+        PingSeries = new ISeries[] { _pingSeries };
 
         HiddenXAxes = new[]
         {
@@ -277,6 +295,7 @@ public partial class OverviewViewModel : ObservableObject
             return;
         }
 
+        IsFuturisticStyle = string.Equals(appearance.VisualStyle, "Futuristic", StringComparison.OrdinalIgnoreCase);
         CompactMode = appearance.CompactMode;
         ShowCpuCard = appearance.ShowCpuCard;
         ShowRamCard = appearance.ShowRamCard;
@@ -285,6 +304,9 @@ public partial class OverviewViewModel : ObservableObject
         ShowLatencyCard = appearance.ShowLatencyCard;
         ShowStorageCard = appearance.ShowStorageCard;
 
+        UpdateChartVisualStyle(IsFuturisticStyle);
+
+        OnPropertyChanged(nameof(IsWindows11Style));
         OnPropertyChanged(nameof(ShowHardwareRow));
         OnPropertyChanged(nameof(HardwareRowColumns));
         OnPropertyChanged(nameof(ShowNetworkRow));
@@ -298,8 +320,86 @@ public partial class OverviewViewModel : ObservableObject
         OnPropertyChanged(nameof(DiskItemPadding));
         OnPropertyChanged(nameof(DiskItemMargin));
         OnPropertyChanged(nameof(MetricValueFontSize));
+        OnPropertyChanged(nameof(GaugeSize));
         OnPropertyChanged(nameof(NetworkChartHeight));
         OnPropertyChanged(nameof(PingChartHeight));
+    }
+
+    private void UpdateChartVisualStyle(bool futuristic)
+    {
+        var downColor = SKColor.Parse("#60CDFF");
+        var upColor = SKColor.Parse("#34D399");
+        var pingColor = SKColor.Parse("#A78BFA");
+
+        if (futuristic)
+        {
+            _downloadSeries.LineSmoothness = 0.65;
+            _uploadSeries.LineSmoothness = 0.65;
+            _pingSeries.LineSmoothness = 0.65;
+
+            _downloadSeries.Fill = CreateVerticalFadePaint(downColor, 92);
+            _uploadSeries.Fill = CreateVerticalFadePaint(upColor, 70);
+            _pingSeries.Fill = CreateVerticalFadePaint(pingColor, 88);
+        }
+        else
+        {
+            _downloadSeries.LineSmoothness = 0.35;
+            _uploadSeries.LineSmoothness = 0.35;
+            _pingSeries.LineSmoothness = 0.25;
+
+            _downloadSeries.Fill = new SolidColorPaint(downColor.WithAlpha(36));
+            _uploadSeries.Fill = new SolidColorPaint(upColor.WithAlpha(24));
+            _pingSeries.Fill = new SolidColorPaint(pingColor.WithAlpha(32));
+        }
+    }
+
+    private static LinearGradientPaint CreateVerticalFadePaint(SKColor baseColor, byte topAlpha) =>
+        new(
+            new[] { baseColor.WithAlpha(topAlpha), baseColor.WithAlpha(0) },
+            new SKPoint(0.5f, 0f),
+            new SKPoint(0.5f, 1f));
+
+    private static Geometry BuildGaugeArcGeometry(double percent)
+    {
+        var clamped = Math.Clamp(percent, 0, 100);
+        if (clamped <= 0.1)
+        {
+            return Geometry.Empty;
+        }
+
+        // 359.5° max pour éviter la dégénérescence d'ArcSegment à 360° exact
+        var angleDeg = Math.Min(359.5, clamped / 100.0 * 360.0);
+        const double center = 34.0;
+        const double radius = 27.0;
+
+        var startAngleRad = -Math.PI / 2.0;
+        var endAngleRad = startAngleRad + (angleDeg * Math.PI / 180.0);
+
+        var startPoint = new Point(
+            center + (radius * Math.Cos(startAngleRad)),
+            center + (radius * Math.Sin(startAngleRad)));
+        var endPoint = new Point(
+            center + (radius * Math.Cos(endAngleRad)),
+            center + (radius * Math.Sin(endAngleRad)));
+
+        var figure = new PathFigure
+        {
+            StartPoint = startPoint,
+            IsClosed = false,
+            IsFilled = false
+        };
+        figure.Segments.Add(new ArcSegment
+        {
+            Point = endPoint,
+            Size = new Size(radius, radius),
+            IsLargeArc = angleDeg > 180.0,
+            SweepDirection = SweepDirection.Clockwise
+        });
+
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(figure);
+        geometry.Freeze();
+        return geometry;
     }
 
     private void OnHardwareMetricsUpdated(object? sender, HardwareMetrics metrics)
@@ -316,12 +416,14 @@ public partial class OverviewViewModel : ObservableObject
     {
         CpuName = metrics.CpuName;
         CpuUsagePercent = Math.Round(metrics.CpuUsagePercent, 1);
+        CpuGaugeGeometry = BuildGaugeArcGeometry(CpuUsagePercent);
         CpuTemperatureText = metrics.CpuTemperatureCelsius.HasValue
             ? $"{metrics.CpuTemperatureCelsius.Value:F0} °C"
             : "N/D";
         CpuAccentHex = metrics.CpuTemperatureCelsius > 85 ? "#F59E0B" : "#60CDFF";
 
         RamUsagePercent = Math.Round(metrics.RamUsagePercent, 1);
+        RamGaugeGeometry = BuildGaugeArcGeometry(RamUsagePercent);
         RamDetailText = metrics.RamTotalGb > 0
             ? $"{metrics.RamUsedGb:F1} Go / {metrics.RamTotalGb:F1} Go"
             : "-- Go / -- Go";
@@ -329,6 +431,7 @@ public partial class OverviewViewModel : ObservableObject
 
         GpuName = metrics.GpuName;
         GpuUsagePercent = Math.Round(metrics.GpuUsagePercent, 1);
+        GpuGaugeGeometry = BuildGaugeArcGeometry(GpuUsagePercent);
         GpuTemperatureText = metrics.GpuTemperatureCelsius.HasValue
             ? $"{metrics.GpuTemperatureCelsius.Value:F0} °C"
             : "N/D";

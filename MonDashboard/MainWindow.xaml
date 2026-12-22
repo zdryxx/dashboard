@@ -20,6 +20,13 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- Halo ambiant discret (visible uniquement en mode Futuriste / Glass HUD, transparent en Windows 11) -->
+        <Border
+            x:Name="AmbientBackgroundLayer"
+            Grid.RowSpan="2"
+            Background="{DynamicResource AmbientBackgroundBrush}"
+            IsHitTestVisible="False" />
+
         <!-- Barre de titre Fluent intégrée au fond Mica -->
         <ui:TitleBar
             Grid.Row="0"
@@ -52,12 +59,12 @@
             <ui:NavigationView
                 x:Name="RootNavigation"
                 Grid.Column="0"
-                Padding="24,16,24,24"
+                Padding="{DynamicResource DashboardPagePadding}"
                 IsBackButtonVisible="Collapsed"
                 IsPaneToggleVisible="True"
                 OpenPaneLength="236"
                 PaneDisplayMode="Left"
-                Transition="FadeInWithSlide">
+                Transition="None">
 
                 <ui:NavigationView.MenuItems>
                     <ui:NavigationViewItem

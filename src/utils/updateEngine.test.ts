@@ -48,16 +48,16 @@ test('selectInstallerAsset prioritizes Setup .exe, falls back to first .exe, and
 });
 
 test('evaluateGitHubReleasePayload handles 404/empty safely and populates UpdateInfo when newer', () => {
-  const notPublished = evaluateGitHubReleasePayload('1.1.0', null);
+  const notPublished = evaluateGitHubReleasePayload('1.2.0', null);
   assert.equal(notPublished.isUpdateAvailable, false);
-  assert.equal(notPublished.currentVersion, '1.1.0');
+  assert.equal(notPublished.currentVersion, '1.2.0');
 
-  const simulated = createSimulatedReleaseUpdate('1.1.0');
+  const simulated = createSimulatedReleaseUpdate('1.2.0');
   assert.equal(simulated.isUpdateAvailable, true);
-  assert.equal(simulated.latestVersion, '1.2.0');
-  assert.equal(simulated.assetFileName, 'MonDashboard-Setup-1.2.0.exe');
-  assert.ok(simulated.downloadUrl.endsWith('/MonDashboard-Setup-1.2.0.exe'));
+  assert.equal(simulated.latestVersion, '1.3.0');
+  assert.equal(simulated.assetFileName, 'MonDashboard-Setup-1.3.0.exe');
+  assert.ok(simulated.downloadUrl.endsWith('/MonDashboard-Setup-1.3.0.exe'));
 
-  const upToDate = createSimulatedReleaseUpdate('1.2.0');
+  const upToDate = createSimulatedReleaseUpdate('1.3.0');
   assert.equal(upToDate.isUpdateAvailable, false);
 });

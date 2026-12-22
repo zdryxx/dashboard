@@ -9,6 +9,8 @@ using MonDashboard.Services;
 using MonDashboard.ViewModels;
 using MonDashboard.Views;
 using Wpf.Ui;
+using IThemeService = MonDashboard.Services.IThemeService;
+using ThemeService = MonDashboard.Services.ThemeService;
 
 namespace MonDashboard;
 

@@ -672,6 +672,8 @@ export default function App() {
     <div
       data-theme={effectiveTheme}
       data-backdrop={liveAppearance.backdropType}
+      data-visual-style={liveAppearance.visualStyle}
+      data-smooth-animations={liveAppearance.enableSmoothAnimations ? 'true' : 'false'}
       className="mica-canvas flex h-screen w-full flex-col overflow-hidden text-[#F3F4F6]"
     >
       {/* Barre de titre Windows 11 Fluent intégrée */}
@@ -824,44 +826,47 @@ export default function App() {
           ref={mainScrollRef}
           className="min-w-0 flex-1 overflow-y-auto px-5 py-6 sm:px-7 sm:py-6"
         >
-          {activeTab === 'overview' && (
-            <OverviewPage
-              settings={settings}
-              appearance={liveAppearance}
-              hardware={hardware}
-              network={network}
-              downloadHistory={downloadHistory}
-              uploadHistory={uploadHistory}
-              pingHistory={pingHistory}
-              simulationMode={simulationMode}
-              onChangeSimulationMode={handleChangeSimulationMode}
-              onOpenCodeExplorer={() => setIsCodeModalOpen(true)}
-            />
-          )}
-          {activeTab === 'apps' && <AppsPageView onAddAlert={pushAlert} />}
-          {activeTab === 'media' && (
-            <MediaServerPageView
-              settings={settings}
-              snapshot={mediaSnapshot}
-              isBusy={isMediaBusy}
-              onRefresh={handleRefreshMediaServer}
-              onWakeServer={handleWakeMediaServer}
-              onExecuteCriticalAction={handleExecuteCriticalMediaAction}
-              onToggleIdleStream={handleToggleIdleStream}
-              onOpenSettings={() => handleSelectTab('settings')}
-              onAddAlert={pushAlert}
-            />
-          )}
-          {activeTab === 'routines' && <RoutinesPageView onAddAlert={pushAlert} />}
-          {activeTab === 'settings' && (
-            <SettingsPageView
-              settings={settings}
-              onSaveSettings={handleSaveSettings}
-              onLiveAppearanceChange={setLiveAppearance}
-              onGenerateTestAlert={handleGenerateTestAlert}
-              onAddAlert={pushAlert}
-            />
-          )}
+          <div key={activeTab} className="page-transition-enter">
+            {activeTab === 'overview' && (
+              <OverviewPage
+                settings={settings}
+                appearance={liveAppearance}
+                hardware={hardware}
+                network={network}
+                downloadHistory={downloadHistory}
+                uploadHistory={uploadHistory}
+                pingHistory={pingHistory}
+                simulationMode={simulationMode}
+                onChangeSimulationMode={handleChangeSimulationMode}
+                onOpenCodeExplorer={() => setIsCodeModalOpen(true)}
+              />
+            )}
+            {activeTab === 'apps' && <AppsPageView onAddAlert={pushAlert} />}
+            {activeTab === 'media' && (
+              <MediaServerPageView
+                settings={settings}
+                snapshot={mediaSnapshot}
+                isBusy={isMediaBusy}
+                onRefresh={handleRefreshMediaServer}
+                onWakeServer={handleWakeMediaServer}
+                onExecuteCriticalAction={handleExecuteCriticalMediaAction}
+                onToggleIdleStream={handleToggleIdleStream}
+                onOpenSettings={() => handleSelectTab('settings')}
+                onAddAlert={pushAlert}
+              />
+            )}
+            {activeTab === 'routines' && <RoutinesPageView onAddAlert={pushAlert} />}
+            {activeTab === 'settings' && (
+              <SettingsPageView
+                settings={settings}
+                liveAppearance={liveAppearance}
+                onSaveSettings={handleSaveSettings}
+                onLiveAppearanceChange={setLiveAppearance}
+                onGenerateTestAlert={handleGenerateTestAlert}
+                onAddAlert={pushAlert}
+              />
+            )}
+          </div>
         </main>
 
         {isAlertPanelOpen ? (

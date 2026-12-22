@@ -7,6 +7,8 @@ using MonDashboard.Models;
 using MonDashboard.Services;
 using Wpf.Ui;
 using Wpf.Ui.Controls;
+using IThemeService = MonDashboard.Services.IThemeService;
+using ThemeService = MonDashboard.Services.ThemeService;
 
 namespace MonDashboard.ViewModels;
 
@@ -80,6 +82,18 @@ public partial class SettingsViewModel : ObservableObject
     ];
 
     // --- Personnalisation & Apparence (appliqués en temps réel) ---
+    [ObservableProperty]
+    private string _visualStyle = "Windows11";
+
+    [ObservableProperty]
+    private bool _enableSmoothAnimations = true;
+
+    public bool IsWindows11VisualStyle =>
+        !string.Equals(VisualStyle, "Futuristic", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsFuturisticVisualStyle =>
+        string.Equals(VisualStyle, "Futuristic", StringComparison.OrdinalIgnoreCase);
+
     [ObservableProperty]
     private string _customAppTitle = "MonDashboard";
 
@@ -261,6 +275,8 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             var appearance = settings.Appearance ?? new AppearanceSettings();
+            VisualStyle = appearance.VisualStyle;
+            EnableSmoothAnimations = appearance.EnableSmoothAnimations;
             CustomAppTitle = appearance.CustomAppTitle;
             ThemeMode = appearance.ThemeMode;
             BackdropType = appearance.BackdropType;
@@ -305,9 +321,19 @@ public partial class SettingsViewModel : ObservableObject
             _isLoadingSettings = false;
             SyncSwatchSelection();
             OnPropertyChanged(nameof(ActiveAccentLabel));
+            OnPropertyChanged(nameof(IsWindows11VisualStyle));
+            OnPropertyChanged(nameof(IsFuturisticVisualStyle));
         }
     }
 
+    partial void OnVisualStyleChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsWindows11VisualStyle));
+        OnPropertyChanged(nameof(IsFuturisticVisualStyle));
+        ApplyLiveAppearancePreview();
+    }
+
+    partial void OnEnableSmoothAnimationsChanged(bool value) => ApplyLiveAppearancePreview();
     partial void OnCustomAppTitleChanged(string value) => ApplyLiveAppearancePreview();
     partial void OnThemeModeChanged(string value) => ApplyLiveAppearancePreview();
     partial void OnBackdropTypeChanged(string value) => ApplyLiveAppearancePreview();
@@ -332,6 +358,19 @@ public partial class SettingsViewModel : ObservableObject
         SyncSwatchSelection();
         OnPropertyChanged(nameof(ActiveAccentLabel));
         ApplyLiveAppearancePreview();
+    }
+
+    [RelayCommand]
+    private void SelectVisualStyle(string? style)
+    {
+        if (string.IsNullOrWhiteSpace(style))
+        {
+            return;
+        }
+
+        VisualStyle = string.Equals(style.Trim(), "Futuristic", StringComparison.OrdinalIgnoreCase)
+            ? "Futuristic"
+            : "Windows11";
     }
 
     [RelayCommand]
@@ -371,6 +410,8 @@ public partial class SettingsViewModel : ObservableObject
     {
         var appearance = new AppearanceSettings
         {
+            VisualStyle = VisualStyle,
+            EnableSmoothAnimations = EnableSmoothAnimations,
             CustomAppTitle = CustomAppTitle,
             ThemeMode = ThemeMode,
             BackdropType = BackdropType,

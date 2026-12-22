@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using MonDashboard.Models;
 using MonDashboard.Services;
 using MonDashboard.ViewModels;
@@ -8,6 +10,7 @@ using MonDashboard.Views;
 using Wpf.Ui;
 using Wpf.Ui.Controls;
 using Forms = System.Windows.Forms;
+using IThemeService = MonDashboard.Services.IThemeService;
 
 namespace MonDashboard;
 
@@ -16,6 +19,7 @@ public partial class MainWindow : FluentWindow
     private readonly MainViewModel _viewModel;
     private readonly IAlertService _alertService;
     private readonly ISettingsService _settingsService;
+    private readonly IThemeService _themeService;
     private readonly Forms.NotifyIcon _notifyIcon;
     private bool _isExplicitExit;
     private bool _hasShownTrayHint;
@@ -26,17 +30,20 @@ public partial class MainWindow : FluentWindow
         IServiceProvider serviceProvider,
         IAlertService alertService,
         ISettingsService settingsService,
+        IThemeService themeService,
         ISnackbarService snackbarService)
     {
         _viewModel = viewModel;
         _alertService = alertService;
         _settingsService = settingsService;
+        _themeService = themeService;
 
         DataContext = _viewModel;
         InitializeComponent();
 
         // Injection du conteneur DI dans NavigationView et liaison du SnackbarPresenter global
         RootNavigation.SetServiceProvider(serviceProvider);
+        RootNavigation.Navigated += OnRootNavigationNavigated;
         snackbarService.SetSnackbarPresenter(RootSnackbarPresenter);
 
         // Initialisation de l'icône System Tray (zone de notification Windows)
@@ -81,6 +88,41 @@ public partial class MainWindow : FluentWindow
             _hasNavigatedInitially = true;
             RootNavigation.Navigate(ResolveStartupPageType());
         }
+    }
+
+    private void OnRootNavigationNavigated(NavigationView sender, NavigatedEventArgs args)
+    {
+        if (args.Page is not FrameworkElement pageElement)
+        {
+            return;
+        }
+
+        if (!_themeService.CurrentAppearance.EnableSmoothAnimations)
+        {
+            pageElement.BeginAnimation(OpacityProperty, null);
+            pageElement.Opacity = 1;
+            pageElement.RenderTransform = Transform.Identity;
+            return;
+        }
+
+        var transform = new TranslateTransform(0, 12);
+        pageElement.RenderTransform = transform;
+        pageElement.Opacity = 0;
+
+        var duration = TimeSpan.FromMilliseconds(180);
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        var opacityAnimation = new DoubleAnimation(0, 1, duration)
+        {
+            EasingFunction = easing
+        };
+        var slideAnimation = new DoubleAnimation(12, 0, duration)
+        {
+            EasingFunction = easing
+        };
+
+        pageElement.BeginAnimation(OpacityProperty, opacityAnimation);
+        transform.BeginAnimation(TranslateTransform.YProperty, slideAnimation);
     }
 
     private void OnWindowsNotificationRequested(object? sender, AlertItem alert)
